@@ -1,0 +1,22 @@
+/* 下一步的皮肤。色值全部走 shell.css 里的变量。 */
+.pd-next-ask { flex-shrink: 0; display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; background: var(--pd-surface); border-bottom: 1px solid var(--pd-lilac-line); }
+.pd-next-input { flex: 1; min-width: 0; min-height: 42px; max-height: 120px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--pd-lilac-line); background: var(--pd-card); font-size: 16px; line-height: 1.4; resize: none; outline: none; color: var(--pd-ink-strong); }
+.pd-next-input:focus { border-color: var(--pd-lilac); }
+.pd-next-go { flex-shrink: 0; }
+
+.pd-next-result { flex: 1; min-height: 0; background: var(--pd-surface); padding: 10px 12px 28px; display: flex; flex-direction: column; gap: 10px; }
+.pd-next-thinking { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--pd-lilac-soft); color: var(--pd-ink); font-size: 14px; }
+
+.pd-next-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pd-next-step { display: flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 10px 0 6px; border-radius: 12px; font-size: 14px; color: var(--pd-ink); }
+.pd-next-step:last-child { padding: 0 6px 0 10px; }
+.pd-next-step svg { width: 20px; height: 20px; }
+.pd-next-step:active { background: var(--pd-lilac-soft); }
+.pd-next-step[disabled] { opacity: .35; pointer-events: none; }
+.pd-next-pos { font-size: 14px; font-weight: 600; color: var(--pd-ink-strong); font-variant-numeric: tabular-nums; }
+
+.pd-next-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.5; color: var(--pd-ink-soft); padding: 0 2px; }
+.pd-next-dir { word-break: break-word; overflow-wrap: anywhere; }
+.pd-next-body { font-size: 15.5px; line-height: 1.75; color: var(--pd-ink-strong); word-break: break-word; overflow-wrap: anywhere; }
+.pd-next-body > * + * { margin-top: .7em; }
+.pd-next-body .pd-md-h { font-size: 1.05em; margin-top: 1.1em; }

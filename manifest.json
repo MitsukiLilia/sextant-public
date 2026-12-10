@@ -1,0 +1,9 @@
+{
+    "display_name": "Sextant",
+    "loading_order": 80,
+    "js": "index.js",
+    "css": "style.css",
+    "author": "mitsuki & klaude",
+    "version": "2.1.0",
+    "description": "Sextant：作者的创作用小手机。和当前预设的写手在场外聊作品、点一篇小剧场番外、问问下一步怎么走、给故事记便签。不影响主聊天，不写入聊天记录。"
+}

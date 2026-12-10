@@ -1,0 +1,23 @@
+/* 便签 app 的皮肤。色值全部走 shell.css 里的变量。 */
+.pd-note-add { flex-shrink: 0; display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; background: var(--pd-surface); border-bottom: 1px solid var(--pd-lilac-line); }
+.pd-note-input { flex: 1; min-width: 0; min-height: 42px; max-height: 160px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--pd-lilac-line); background: var(--pd-card); font-size: 16px; line-height: 1.4; resize: none; outline: none; }
+.pd-note-input:focus, .pd-note-edit:focus { border-color: var(--pd-lilac); }
+.pd-note-scroll { flex: 1; min-height: 0; background: var(--pd-surface); padding: 10px 12px 20px; display: flex; flex-direction: column; }
+.pd-note-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.pd-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 14px; background: var(--pd-card); border: 1px solid var(--pd-lilac-line); }
+.pd-note-check { flex: 0 0 40px; width: 40px; height: 40px; margin: -4px 0 0 -6px; display: flex; align-items: center; justify-content: center; }
+.pd-note-check::before { content: ""; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--pd-lilac); background: var(--pd-card); position: absolute; }
+.pd-note-check { position: relative; color: var(--pd-card); }
+.pd-note-check svg { position: relative; width: 16px; height: 16px; stroke-width: 3; }
+.pd-note.done .pd-note-check::before { background: var(--pd-lilac); }
+.pd-note-main { flex: 1; min-width: 0; }
+.pd-note-text { font-size: 16px; line-height: 1.55; color: var(--pd-ink-strong); white-space: pre-wrap; word-break: break-word; }
+.pd-note.done .pd-note-text { text-decoration: line-through; color: var(--pd-ink-soft); opacity: .65; }
+.pd-note.done { background: var(--pd-surface); }
+.pd-note-meta { margin-top: 4px; font-size: 12px; color: var(--pd-ink-soft); }
+.pd-note-actions { display: flex; gap: 0; margin: 6px 0 -6px -10px; flex-wrap: wrap; }
+.pd-note-actions .pd-icon-btn { width: 40px; height: 40px; }
+.pd-note-actions .pd-icon-btn svg { width: 19px; height: 19px; }
+.pd-note.editing { flex-direction: column; }
+.pd-note-edit { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pd-lilac-line); background: var(--pd-surface); font-size: 16px; line-height: 1.5; resize: none; outline: none; }
+.pd-note-row { display: flex; gap: 8px; justify-content: flex-end; width: 100%; }

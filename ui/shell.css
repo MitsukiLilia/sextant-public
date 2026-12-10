@@ -1,0 +1,253 @@
+/* 小手机外壳：机身、状态栏、桌面、导航头、提示条、对话框。
+   色值只在最上面的变量块里出现一次（取样自 方向探针/A2-藤紫底.png）；其余全部走变量，换皮肤只改这里。
+   无渐变、无文字投影。 */
+
+.pd-root {
+    --pd-paper: #f7f3fb;        /* 稿纸底 */
+    --pd-grid: #e8e0f3;         /* 稿纸细格线 */
+    --pd-grid-major: #ded4ec;   /* 稿纸粗格线 */
+    --pd-surface: #fbf9fd;      /* app 内阅读/对话区纯色底 */
+    --pd-card: #fdfcfc;         /* 卡片、便签条、图标图案 */
+    --pd-lilac: #b1a2cc;        /* 藤紫：聊天/便签图标、底栏 */
+    --pd-lilac-soft: #ebe5f5;   /* 藤紫浅：悬停/按下/用户气泡边 */
+    --pd-lilac-line: #d9d0e9;   /* 分隔线、边框 */
+    --pd-aqua: #a7d2e0;         /* 水色：小剧场/下一步图标 */
+    --pd-ink: #3d3d6e;          /* 正文深靛 */
+    --pd-ink-strong: #252a59;   /* 手写感的最深字色 */
+    --pd-ink-soft: #66669a;     /* 次要文字 */
+    --pd-accent: #5c5d91;       /* 图钉、强调细节 */
+    --pd-clip: #b1b1b1;         /* 夹子 */
+    --pd-clip-ring: #9c9c9c;
+    --pd-warn: #a8394a;         /* 未保存、错误、删除 */
+    --pd-warn-soft: #f6e1e4;
+    --pd-dot: #d9627f;          /* 悬浮按钮上的小圆点 */
+    --pd-mask: rgba(37, 42, 89, .38);
+    --pd-shadow: rgba(37, 42, 89, .14);
+    --pd-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+    --pd-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+textarea, input { font: inherit; color: inherit; }
+
+/* 注意：根节点不能 position:fixed，也不能靠 height:100%：酒馆给 <html> 挂了 transform，
+   fixed 会退化、百分比高度在真机上会变成 0。宿主（host）用 100vw/100dvh 显式给尺寸，这里相对宿主绝对定位。 */
+.pd-root {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    font-family: var(--pd-font); font-size: 15px; color: var(--pd-ink);
+    touch-action: manipulation; overflow: hidden;
+}
+.pd-backdrop { position: absolute; inset: 0; background: var(--pd-mask); opacity: 0; transition: opacity .18s ease; }
+.pd-root.open .pd-backdrop { opacity: 1; }
+
+.pd-phone {
+    position: absolute; left: 50%; top: 50%;
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--pd-surface);
+    transform: translate(-50%, -50%) scale(.97); opacity: 0;
+    transition: transform .18s ease, opacity .18s ease;
+}
+.pd-root.open .pd-phone { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+.pd-phone[data-page="desktop"] { background: var(--pd-paper); }
+
+/* 宽屏：居中的圆角机身。电脑竖屏（1440×2560）也走这一档，机身高度不超过视口的 92%。 */
+@media (min-width: 640px) {
+    .pd-phone {
+        --pd-w: clamp(390px, 44vw, 640px);
+        width: var(--pd-w); height: min(92%, calc(var(--pd-w) * 2.05));
+        border-radius: 34px; box-shadow: 0 18px 56px var(--pd-shadow);
+    }
+}
+
+/* ── 稿纸格（只在桌面页） ── */
+.pd-grid-bg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
+.pd-phone[data-page="desktop"] .pd-grid-bg { display: block; }
+.pd-grid-bg .minor { fill: none; stroke: var(--pd-grid); stroke-width: 1; }
+.pd-grid-bg .major { fill: none; stroke: var(--pd-grid-major); stroke-width: 1.4; }
+
+/* ── 状态栏 ── */
+.pd-statusbar {
+    position: relative; z-index: 2; flex-shrink: 0;
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 20px 6px; color: var(--pd-ink); min-height: 40px;
+}
+.pd-phone:not([data-page="desktop"]) .pd-statusbar { background: var(--pd-surface); }
+.pd-clock { font-weight: 700; font-size: 15px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.pd-tags { display: flex; gap: 6px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.pd-tag {
+    font-size: 11.5px; line-height: 1; padding: 4px 8px; border-radius: 999px;
+    background: var(--pd-lilac-soft); color: var(--pd-ink); white-space: nowrap;
+}
+.pd-tag.warn { background: var(--pd-warn-soft); color: var(--pd-warn); font-weight: 600; }
+button.pd-tag { cursor: pointer; }
+.pd-sysicons { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.pd-sysicons svg { height: 12px; width: auto; display: block; }
+.pd-sysicons svg:last-child { height: 12px; }
+
+/* ── 屏幕区 ── */
+.pd-screen { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.pd-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.pd-scroll::-webkit-scrollbar { width: 4px; }
+.pd-scroll::-webkit-scrollbar-thumb { background: var(--pd-lilac-line); border-radius: 2px; }
+
+/* ── 桌面 ── */
+.pd-desk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pd-desk-body { flex: 1; min-height: 0; padding: 10px 16px 18px; }
+
+.pd-widget { position: relative; padding-top: 22px; margin-bottom: 26px; display: block; width: 100%; text-align: left; }
+.pd-clip { position: absolute; top: 0; left: 50%; width: 46px; transform: translateX(-50%); z-index: 2; }
+.pd-clip svg { width: 100%; height: auto; display: block; }
+.pd-widget-card {
+    position: relative; background: var(--pd-card); border-radius: 4px;
+    padding: 28px 22px 18px; box-shadow: 0 2px 6px var(--pd-shadow);
+    color: var(--pd-ink-strong); min-height: 96px;
+}
+.pd-widget-list { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+.pd-widget-list li { display: flex; gap: 10px; font-size: 16px; line-height: 1.45; }
+.pd-widget-list li::before { content: ""; flex: 0 0 5px; height: 5px; margin-top: 10px; border-radius: 50%; background: var(--pd-ink-strong); }
+.pd-widget-list span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.pd-widget-empty { font-size: 15px; line-height: 1.6; color: var(--pd-ink-soft); }
+.pd-widget:active .pd-widget-card { background: var(--pd-lilac-soft); }
+
+.pd-apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px 12px; justify-items: center; }
+.pd-app { display: flex; flex-direction: column; align-items: center; gap: 9px; width: 100%; max-width: 132px; position: relative; padding: 2px 0; }
+.pd-tile {
+    position: relative; width: 100%; max-width: 112px; aspect-ratio: 1 / 1; border-radius: 24%;
+    display: flex; align-items: center; justify-content: center;
+    --tile: var(--pd-lilac);
+    background: var(--tile);
+}
+.pd-tile[data-tone="aqua"] { --tile: var(--pd-aqua); }
+.pd-tile svg { width: 66%; height: 66%; }
+.pd-tile .fg { fill: var(--pd-card); }
+.pd-tile .bg { fill: var(--tile); }
+.pd-tile .accent { fill: var(--pd-accent); }
+.pd-app:active .pd-tile { transform: scale(.96); }
+.pd-app-label { font-size: 15px; font-weight: 500; color: var(--pd-ink); }
+.pd-app.soon .pd-app-label::after { content: "即将开放"; display: block; font-size: 11px; font-weight: 400; color: var(--pd-ink-soft); text-align: center; margin-top: 2px; }
+.pd-desk.nochat .pd-app { opacity: .45; pointer-events: none; }
+.pd-desk-hint { text-align: center; color: var(--pd-ink); font-size: 15px; background: var(--pd-card); border-radius: 12px; padding: 12px 14px; margin: 0 0 20px; }
+
+.pd-dock {
+    flex-shrink: 0; height: 66px; background: var(--pd-lilac);
+    border-radius: 26px 26px 0 0; display: flex; align-items: center; justify-content: center;
+}
+.pd-dock-btn {
+    width: 40px; height: 40px; border-radius: 50%; background: var(--pd-card); color: var(--pd-accent);
+    display: flex; align-items: center; justify-content: center;
+}
+.pd-dock-btn svg { width: 20px; height: 20px; stroke-width: 2.6; }
+.pd-dock-btn:active { background: var(--pd-lilac-soft); }
+@media (min-width: 640px) { .pd-dock { border-radius: 26px 26px 34px 34px; } }
+
+/* ── app 内导航头 ── */
+.pd-header { flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 4px 8px 8px; background: var(--pd-surface); border-bottom: 1px solid var(--pd-lilac-line); position: relative; }
+.pd-header-title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; color: var(--pd-ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.pd-icon-btn {
+    width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; color: var(--pd-ink);
+    display: flex; align-items: center; justify-content: center;
+}
+.pd-icon-btn svg { width: 22px; height: 22px; }
+.pd-icon-btn:active, .pd-icon-btn:hover { background: var(--pd-lilac-soft); }
+.pd-icon-btn.danger { color: var(--pd-warn); }
+.pd-icon-btn[disabled] { opacity: .4; pointer-events: none; }
+
+.pd-menu { position: absolute; right: 8px; top: 100%; margin-top: 4px; z-index: 20; display: none; min-width: 170px; background: var(--pd-card); border: 1px solid var(--pd-lilac-line); border-radius: 12px; box-shadow: 0 6px 20px var(--pd-shadow); overflow: hidden; }
+.pd-menu.open { display: block; }
+.pd-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; text-align: left; font-size: 15px; color: var(--pd-ink); border-bottom: 1px solid var(--pd-lilac-soft); }
+.pd-menu button:last-child { border-bottom: none; }
+.pd-menu button:active { background: var(--pd-lilac-soft); }
+.pd-menu button svg { width: 18px; height: 18px; flex-shrink: 0; }
+.pd-menu button.danger { color: var(--pd-warn); }
+
+/* ── 通用控件 ── */
+.pd-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 600;
+    background: var(--pd-lilac); color: var(--pd-ink-strong);
+}
+.pd-btn svg { width: 18px; height: 18px; }
+.pd-btn:active { background: var(--pd-lilac-line); }
+.pd-btn.ghost { background: var(--pd-lilac-soft); font-weight: 500; }
+.pd-btn.danger { background: var(--pd-warn); color: var(--pd-card); }
+.pd-btn[disabled] { opacity: .45; pointer-events: none; }
+.pd-empty { margin: auto; padding: 32px 24px; text-align: center; color: var(--pd-ink-soft); line-height: 1.7; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pd-banner { margin: 10px 12px 0; padding: 10px 12px; border-radius: 12px; background: var(--pd-warn-soft); color: var(--pd-warn); font-size: 14px; line-height: 1.5; display: flex; gap: 10px; align-items: flex-start; }
+.pd-banner.info { background: var(--pd-lilac-soft); color: var(--pd-ink); }
+.pd-banner > span { flex: 1; min-width: 0; word-break: break-word; }
+.pd-banner .pd-btn { min-height: 32px; padding: 0 12px; font-size: 13px; flex-shrink: 0; }
+
+/* ── 提示条 ── */
+.pd-toast {
+    position: absolute; left: 50%; bottom: 84px; z-index: 40; max-width: calc(100% - 32px);
+    transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+    padding: 10px 16px; border-radius: 999px; font-size: 14px; line-height: 1.4;
+    background: var(--pd-ink-strong); color: var(--pd-card); transition: opacity .16s ease, transform .16s ease;
+    text-align: center; word-break: break-word;
+}
+.pd-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.pd-toast.error { background: var(--pd-warn); }
+
+/* ── 对话框 ── */
+.pd-dialog-mask { position: absolute; inset: 0; z-index: 50; background: var(--pd-mask); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.pd-dialog { width: 100%; max-width: 320px; background: var(--pd-card); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.pd-dialog h3 { font-size: 17px; color: var(--pd-ink-strong); }
+.pd-dialog p { font-size: 14.5px; line-height: 1.6; color: var(--pd-ink); word-break: break-word; }
+.pd-dialog input { width: 100%; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--pd-lilac-line); background: var(--pd-surface); font-size: 16px; outline: none; }
+.pd-dialog input:focus { border-color: var(--pd-lilac); }
+.pd-dialog-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* ── 共用：Markdown 渲染、代码块、等待点、错误卡（聊天、小剧场、下一步三个 app 都用） ── */
+/* Markdown 子集 */
+.pd-md > * + * { margin-top: .6em; }
+.pd-md p { white-space: normal; }
+.pd-md ul, .pd-md ol { padding-left: 1.4em; }
+.pd-md li + li { margin-top: .2em; }
+.pd-md strong { font-weight: 700; }
+.pd-md em { font-style: italic; }
+.pd-md code { font-family: var(--pd-mono); font-size: .9em; background: var(--pd-lilac-soft); padding: 1px 5px; border-radius: 5px; }
+.pd-md-h { font-size: 1.05em; font-weight: 700; }
+.pd-md-quote { border-left: 3px solid var(--pd-lilac); padding-left: 10px; color: var(--pd-ink); }
+.pd-md-hr { border: none; border-top: 1px solid var(--pd-lilac-line); }
+/* 表格：窄屏上字会折行；实在放不下就在自己的框里横向滑，不撑破气泡 */
+.pd-md-tablewrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--pd-lilac-line); border-radius: 10px; }
+.pd-md-table { border-collapse: collapse; width: 100%; font-size: .92em; line-height: 1.55; }
+.pd-md-table th, .pd-md-table td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--pd-lilac-line); word-break: break-word; overflow-wrap: anywhere; }
+.pd-md-table th { background: var(--pd-lilac-soft); font-weight: 700; white-space: nowrap; }
+.pd-md-table td + td, .pd-md-table th + th { border-left: 1px solid var(--pd-lilac-line); }
+.pd-md-table tr:last-child td { border-bottom: none; }
+
+/* 代码块：可以直接拿走的文字。右上角常驻复制按钮（≥40px 触控区），下方「钉到便签」，自动换行不横向滚动。 */
+.pd-code { position: relative; background: var(--pd-surface); border: 1px solid var(--pd-lilac-line); border-radius: 12px; overflow: hidden; }
+.pd-md .pd-code code { background: none; padding: 0; font-size: 14px; }
+.pd-code pre { margin: 0; padding: 12px 52px 10px 12px; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; overflow: visible; font-family: var(--pd-mono); font-size: 14px; line-height: 1.6; color: var(--pd-ink-strong); }
+.pd-code-copy { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--pd-ink); border-radius: 0 12px 0 12px; }
+.pd-code-copy svg { width: 20px; height: 20px; }
+.pd-code-copy:active { background: var(--pd-lilac-soft); }
+.pd-code-copy.copied { color: var(--pd-accent); }
+.pd-code-foot { border-top: 1px solid var(--pd-lilac-line); display: flex; }
+.pd-code-pin { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; font-size: 13.5px; color: var(--pd-ink); }
+.pd-code-pin svg { width: 16px; height: 16px; }
+.pd-code-pin:active { background: var(--pd-lilac-soft); }
+
+
+.pd-wait { display: flex; gap: 6px; align-items: center; min-height: 40px; }
+.pd-wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--pd-lilac); animation: pd-blink 1.2s infinite ease-in-out; }
+.pd-wait i:nth-child(2) { animation-delay: .2s; }
+.pd-wait i:nth-child(3) { animation-delay: .4s; }
+@keyframes pd-blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+.pd-error { align-self: stretch; border-radius: 14px; background: var(--pd-warn-soft); color: var(--pd-warn); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pd-error-head { display: flex; align-items: center; gap: 6px; }
+.pd-error-head svg { width: 18px; height: 18px; }
+.pd-error-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pd-error-text { font-size: 14px; line-height: 1.55; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+
+
+/* 行内的等待点（小剧场「正在写…」、下一步「正在想…」） */
+.pd-wait-dots { display: inline-flex; gap: 5px; align-items: center; }
+.pd-wait-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--pd-lilac); animation: pd-blink 1.2s infinite ease-in-out; }
+.pd-wait-dots i:nth-child(2) { animation-delay: .2s; }
+.pd-wait-dots i:nth-child(3) { animation-delay: .4s; }

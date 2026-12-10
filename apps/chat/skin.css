@@ -1,0 +1,52 @@
+/* 聊天 app 的皮肤。色值全部走 shell.css 里的变量。对话区是干净的纯色底。 */
+.pd-topics, .pd-msgs { flex: 1; min-height: 0; background: var(--pd-surface); }
+.pd-topics { padding: 8px 12px 20px; display: flex; flex-direction: column; }
+
+/* 话题列表 */
+.pd-topic-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.pd-topic { display: flex; align-items: center; gap: 0; border-radius: 14px; background: var(--pd-card); border: 1px solid var(--pd-lilac-line); padding-right: 4px; }
+.pd-topic-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 8px 12px 14px; border-radius: 14px; }
+.pd-topic-main:active { background: var(--pd-lilac-soft); }
+.pd-topic-name { font-size: 16px; font-weight: 600; color: var(--pd-ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-topic-preview { font-size: 13.5px; color: var(--pd-ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-topic-meta { font-size: 12px; color: var(--pd-ink-soft); }
+
+/* 对话 */
+.pd-msgs { padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 14px; }
+.pd-msg { display: flex; gap: 8px; max-width: 100%; }
+.pd-msg.user { justify-content: flex-end; }
+.pd-msg.bot { justify-content: flex-start; align-items: flex-start; }
+.pd-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: calc(100% - 42px); }
+.pd-msg.user .pd-col { align-items: flex-end; max-width: 88%; }
+.pd-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; object-fit: cover; background: var(--pd-lilac-soft); }
+.pd-avatar.ph { display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--pd-ink); background: var(--pd-lilac); }
+.pd-name { font-size: 12px; font-weight: 600; color: var(--pd-ink-soft); padding: 0 4px; }
+
+.pd-bubble { padding: 10px 14px; font-size: 15.5px; line-height: 1.65; color: var(--pd-ink-strong); word-break: break-word; overflow-wrap: anywhere; max-width: 100%; }
+.pd-msg.bot .pd-bubble { background: var(--pd-card); border: 1px solid var(--pd-lilac-line); border-radius: 18px 18px 18px 6px; }
+.pd-msg.user .pd-bubble { background: var(--pd-lilac); border-radius: 18px 18px 6px 18px; }
+
+/* 消息操作：常驻显示，不用先点一下消息 */
+.pd-acts { display: flex; flex-wrap: wrap; gap: 0; padding: 0 2px; }
+.pd-msg.user .pd-acts { justify-content: flex-end; }
+.pd-act { width: 38px; height: 36px; display: flex; align-items: center; justify-content: center; color: var(--pd-ink-soft); border-radius: 10px; }
+.pd-act svg { width: 17px; height: 17px; }
+.pd-act:active, .pd-act:hover { background: var(--pd-lilac-soft); color: var(--pd-ink); }
+.pd-act.copied { color: var(--pd-accent); }
+
+/* 编辑重发 */
+.pd-edit { width: 100%; background: var(--pd-card); border: 1px solid var(--pd-lilac); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.pd-edit-input { width: 100%; border: none; background: transparent; resize: none; outline: none; font-size: 16px; line-height: 1.55; color: var(--pd-ink-strong); max-height: 160px; }
+.pd-edit-row { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* 底部：长话题提示 + 输入区（贴在键盘上方由 shell 调整面板高度实现） */
+.pd-foot { flex-shrink: 0; background: var(--pd-surface); border-top: 1px solid var(--pd-lilac-line); }
+.pd-notice:empty { display: none; }
+.pd-notice .pd-banner { margin: 8px 12px 0; }
+.pd-composer { display: flex; gap: 8px; align-items: flex-end; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+.pd-composer-input { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px 14px; border-radius: 22px; border: 1px solid var(--pd-lilac-line); background: var(--pd-card); font-size: 16px; line-height: 1.4; resize: none; outline: none; color: var(--pd-ink-strong); }
+.pd-composer-input:focus { border-color: var(--pd-lilac); }
+.pd-send { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; background: var(--pd-lilac); color: var(--pd-ink-strong); display: flex; align-items: center; justify-content: center; }
+.pd-send svg { width: 21px; height: 21px; }
+.pd-send:active { background: var(--pd-lilac-line); }
+.pd-send[disabled] { opacity: .45; pointer-events: none; }

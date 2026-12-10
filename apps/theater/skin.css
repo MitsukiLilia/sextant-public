@@ -1,0 +1,27 @@
+/* 小剧场的皮肤。色值全部走 shell.css 里的变量。阅读区是干净的纯色底。 */
+.pd-th-scroll { flex: 1; min-height: 0; background: var(--pd-surface); padding: 8px 12px 20px; display: flex; flex-direction: column; }
+.pd-th-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.pd-th-card { width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 14px; background: var(--pd-card); border: 1px solid var(--pd-lilac-line); min-width: 0; }
+button.pd-th-card:active { background: var(--pd-lilac-soft); }
+.pd-th-title { font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--pd-ink-strong); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; overflow-wrap: anywhere; }
+.pd-th-order { font-size: 13px; line-height: 1.5; color: var(--pd-ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; overflow-wrap: anywhere; }
+.pd-th-preview { font-size: 13.5px; line-height: 1.5; color: var(--pd-ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; overflow-wrap: anywhere; }
+.pd-th-meta { font-size: 12px; color: var(--pd-ink-soft); }
+.pd-th-card.writing { border-style: dashed; border-color: var(--pd-lilac); }
+.pd-th-writing { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--pd-ink-soft); }
+
+/* 点单页 */
+.pd-compose { flex: 1; min-height: 0; background: var(--pd-surface); padding: 14px 12px 20px; display: flex; flex-direction: column; gap: 10px; }
+.pd-compose-input { width: 100%; min-height: 120px; max-height: 260px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--pd-lilac-line); background: var(--pd-card); font-size: 16px; line-height: 1.6; resize: none; outline: none; color: var(--pd-ink-strong); }
+.pd-compose-input:focus { border-color: var(--pd-lilac); }
+.pd-compose-hint { font-size: 13px; line-height: 1.6; color: var(--pd-ink-soft); padding: 0 2px; }
+.pd-compose-row { display: flex; justify-content: flex-end; }
+
+/* 阅读页：纯色底，正文 ≥16px、行高 ≥1.8，窄屏左右留白不超过 16px */
+.pd-read { flex: 1; min-height: 0; background: var(--pd-surface); padding: 16px 14px 36px; }
+.pd-read-title { font-size: 20px; font-weight: 700; line-height: 1.45; color: var(--pd-ink-strong); margin: 0 0 8px; word-break: break-word; overflow-wrap: anywhere; }
+.pd-read-order { font-size: 13px; line-height: 1.6; color: var(--pd-ink-soft); word-break: break-word; overflow-wrap: anywhere; }
+.pd-read-meta { margin: 2px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--pd-lilac-line); font-size: 12px; color: var(--pd-ink-soft); }
+.pd-read-body { font-size: 17px; line-height: 1.9; color: var(--pd-ink-strong); word-break: break-word; overflow-wrap: anywhere; }
+.pd-read-body > * + * { margin-top: .9em; }
+.pd-read-body .pd-md-h { font-size: 1.1em; }

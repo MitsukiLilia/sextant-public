@@ -1,0 +1,19 @@
+/* 只放壳外面的样式：悬浮按钮。小手机本体的样式全在 Shadow DOM 里（ui/shell.css 和各 app 的 skin.css）。
+   悬浮按钮在酒馆的页面里，容易被外部样式影响，所以关键属性加 !important。 */
+#pd-toggle-btn {
+    --pd-fab-bg: #b1a2cc;
+    --pd-fab-hole: #b1a2cc;
+    --pd-fab-dot: #d9627f;
+    position: fixed !important; z-index: 2147483646 !important; touch-action: none !important;
+    width: 44px !important; height: 44px !important; border-radius: 50% !important;
+    border: none !important; background: var(--pd-fab-bg) !important; color: #fff !important;
+    cursor: pointer !important; display: flex !important; align-items: center !important; justify-content: center !important;
+    box-shadow: 0 2px 8px rgba(37, 42, 89, .28) !important; padding: 0 !important; margin: 0 !important; opacity: 1 !important;
+}
+#pd-toggle-btn svg { width: 22px !important; height: 22px !important; display: block !important; }
+#pd-toggle-btn .fab-hole { fill: var(--pd-fab-hole) !important; }
+#pd-toggle-btn .pd-fab-dot {
+    position: absolute !important; top: 1px !important; right: 1px !important; width: 12px !important; height: 12px !important;
+    border-radius: 50% !important; background: var(--pd-fab-dot) !important; border: 2px solid #fff !important; box-sizing: border-box !important;
+}
+#pd-toggle-btn .pd-fab-dot[hidden] { display: none !important; }

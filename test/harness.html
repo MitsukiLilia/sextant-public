@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>创作小手机试衣间</title>
+<!-- 酒馆加载扩展时 index.js 里的 ../../../../script.js 指向酒馆自己的 /script.js；
+     试衣间用 import map 把它改指到 test/mock-script.js。必须从插件根目录起服务：
+     cd 插件目录 && python3 -m http.server 8765，再打开 http://127.0.0.1:8765/test/harness.html -->
+<script type="importmap">{ "imports": { "/script.js": "/test/mock-script.js" } }</script>
+<link rel="stylesheet" href="../style.css">
+<style>
+    body { margin: 0; font: 13px/1.5 -apple-system, "PingFang SC", sans-serif; background: #eeeaf3; color: #333; }
+    .panel { width: 440px; max-width: 100%; padding: 16px; box-sizing: border-box; background: #fff; min-height: 100vh; }
+    h1 { font-size: 16px; margin: 0 0 6px; }
+    .note { font-size: 12px; color: #777; margin: 0 0 12px; }
+    fieldset { border: 1px solid #ddd; border-radius: 8px; margin: 0 0 12px; padding: 8px 10px; }
+    legend { font-weight: 600; padding: 0 4px; }
+    button.t { font-size: 12.5px; padding: 5px 9px; margin: 3px 4px 3px 0; border: 1px solid #ccc; border-radius: 6px; background: #f7f7f7; cursor: pointer; }
+    #results { font-size: 12px; }
+    #results div { padding: 3px 0; border-bottom: 1px dashed #ddd; }
+    #results .pass b { color: #2a7a2a; }
+    #results .fail b { color: #b3261e; }
+    #results small { display: block; color: #666; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="panel" id="panel">
+    <h1>创作小手机试衣间</h1>
+    <p class="note">最小模拟酒馆环境，仅供开发自查，不代表真机。小手机本体是真实加载的 index.js。打开小手机后它会盖满整个页面，点遮罩或右下的收起即可回来。</p>
+    <fieldset>
+        <legend>操作</legend>
+        <button class="t" id="btnOpen">打开小手机</button>
+        <button class="t" id="btnRun">运行全部（M0 十一条 + 补充，M1 十七条）</button>
+    </fieldset>
+    <fieldset>
+        <legend>模拟条件</legend>
+        <label>生成：<select id="selGen"><option value="ok">正常</option><option value="fail">请求失败</option><option value="empty">返回空</option><option value="hold">挂起（手动放行）</option></select></label>
+        <button class="t" id="btnRelease">放行挂起的生成</button><br>
+        <label><input type="checkbox" id="ckSave"> 保存失败</label>
+        <label><input type="checkbox" id="ckRead"> 读文件网络错误</label><br>
+        <button class="t" id="btnA">切到聊天 A</button><button class="t" id="btnB">切到聊天 B</button>
+    </fieldset>
+    <div id="results"></div>
+</div>
+<script>globalThis.__PD_TEST__ = {}; if (location.search.includes('clean')) document.getElementById('panel').style.visibility = 'hidden';</script>
+<script type="module" src="../index.js"></script>
+<script type="module" src="./suite.js"></script>
+</body>
+</html>
