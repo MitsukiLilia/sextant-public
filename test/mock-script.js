@@ -10,11 +10,12 @@ export const eventSource = {
 };
 
 export const mock = {
-    chat: { id: 'chat-A', name1: '林夏', name2: '沈砚', floors: 13 }, // floors：主聊天里有多少层楼（getContext().chat.length），小剧场/下一步据此记「第几楼时」
+    chat: { id: 'chat-A', name1: '林夏', name2: '沈砚', floors: 13, mes: {}, meta: {} }, // floors：主聊天里有多少层楼（getContext().chat.length），小剧场/下一步据此记「第几楼时」
+    // mes：某一楼当前显示的正文（模拟 swipe / 重写），没写的楼是「第 N 楼」；meta：chat_metadata（分支聊天有 main_chat）
     gen: { mode: 'ok', delay: 30, calls: [], held: null, n: 0, reply: null },
     server: { files: new Map(), failSave: false, failRead: false, uploads: 0, reads: 0, log: [], badHeaders: 0 },
     reset() {
-        this.chat.floors = 13;
+        this.chat.floors = 13; this.chat.mes = {}; this.chat.meta = {};
         this.gen.mode = 'ok'; this.gen.calls = []; this.gen.held = null; this.gen.n = 0; this.gen.reply = null;
         Object.assign(this.server, { files: new Map(), failSave: false, failRead: false, uploads: 0, reads: 0, log: [], badHeaders: 0 });
     },
@@ -45,7 +46,8 @@ const AVATAR = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http
 window.SillyTavern = {
     getContext: () => ({
         name1: mock.chat.name1, name2: mock.chat.name2,
-        chat: Array.from({ length: mock.chat.floors }, (_, i) => ({ mes: `第 ${i} 楼` })),
+        chat: Array.from({ length: mock.chat.floors }, (_, i) => ({ mes: mock.chat.mes[i] ?? `第 ${i} 楼` })),
+        chatMetadata: mock.chat.meta,
         characters: [{ avatar: 'mock.png' }], characterId: 0,
         getThumbnailUrl: () => AVATAR,
     }),

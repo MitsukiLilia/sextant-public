@@ -1,9 +1,11 @@
 // 聊天 app：和这个聊天的写手在场外聊作品。生成只走 core/generate.js 的 runQuiet，
 // 发给模型的只有当前话题的记录。
 import { escapeHtml } from '../../core/escape.js';
-import { renderMarkdown } from '../../core/markdown.js';
+import { renderMarkdown, extractCodeBlocks } from '../../core/markdown.js';
 import { addNote } from '../notes/app.js';
 import { makeCodeActions } from '../shared/code-actions.js';
+import { routeBrief } from '../route/model.js';
+import { routeCardHtml, draftFromChat } from '../route/app.js';
 import { T } from '../../ui/strings.js';
 import {
     ICON_BACK, ICON_PLUS, ICON_SEND, ICON_COPY, ICON_EDIT, ICON_TRASH, ICON_REGEN, ICON_PIN,
@@ -26,6 +28,7 @@ export const INSTRUCTION_TEMPLATE = `【场外讨论】
 - 现实世界里的事实（年份、赛事、地理、风俗）没有把握时要说明不确定。
 - 作者问伏笔怎么回收、接下来怎么走时，给具体的建议：放在哪个时间点、借什么场合，需不需要先跳过一段时间。
 - 凡是作者可以直接拿去发进故事里的文字（一句输入、一段引导、一句台词），单独放进代码块，代码块里只放那段文字本身，不加说明。
+- 作者请你排航线、重排航线时，把航线放进一个语言标记为 route 的代码块：每一段以「## 段标题」起头，下面依次是「时间：」「结果：」「场景：」「题记：」「思考：」各一行，段与段之间空一行；一段是一个阶段（一段局面），不是一件事。
 - 用作者使用的语言回答，默认中文。作者没有要求展开时，回答保持简短。
 
 {{history}}
@@ -33,13 +36,23 @@ export const INSTRUCTION_TEMPLATE = `【场外讨论】
 {{user}}: {{message}}
 {{char}}:`;
 
-/** history：当前话题里「这一句」之前的消息。单次正则替换，避免作者文字里恰好含 {{user}} 之类被二次替换。 */
-export function buildInstruction({ history, message, user, char }) {
+// 有航线、而且标了「现在」时，插在讨论记录之前，逐字使用。{{brief}} 是当前段＋下一段（同下一步那一段，但不要求标签和所在段）。
+export const ROUTE_SEGMENT = `【航线】
+作者给这个故事排了一条航线，按「段」划分，一段是一个阶段（一段局面）。下面是现在这一段和下一段，讨论剧情走向时可以对照：
+
+{{brief}}`;
+
+/**
+ * history：当前话题里「这一句」之前的消息。brief：route/model.js 的 routeBrief（没有航线或没有「现在」时为 null，不加航线那一段）。
+ * 单次正则替换，避免作者文字里恰好含 {{user}} 之类被二次替换。
+ */
+export function buildInstruction({ history, message, user, char, brief = null }) {
     const lines = history.map(m => `${m.role === 'user' ? user : char}: ${m.content}`).join('\n\n');
-    const map = { history: lines, message, user, char };
+    const map = { history: lines, message, user, char, route: brief ? ROUTE_SEGMENT.replace('{{brief}}', () => brief.text) : '' };
     let tpl = INSTRUCTION_TEMPLATE;
+    if (brief) tpl = tpl.replace('{{history}}', '{{route}}\n\n{{history}}');
     if (!lines) tpl = tpl.replace('{{history}}\n\n', ''); // 话题刚开始，没有记录时别留一个空段
-    return tpl.replace(/\{\{(history|message|user|char)\}\}/g, (_, k) => map[k]);
+    return tpl.replace(/\{\{(history|message|user|char|route)\}\}/g, (_, k) => map[k]);
 }
 
 /** 导出 TXT：`名字: 内容`，一条一段。 */
@@ -104,7 +117,9 @@ export function createChatApp() {
                     <button class="pd-btn" data-action="chat:edit-save" data-id="${escapeHtml(m.id)}">${T.chat.editSave}</button>
                 </div></div></div>`;
         }
-        const body = `<div class="pd-bubble pd-md">${renderMarkdown(m.content, { prefix: 'chat', ref: m.id })}</div>`;
+        // 写手回复里的 ```route 代码块画成航线草稿卡（解析不出就照普通代码块画）
+        const codeBlock = isUser ? null : (b, idx) => (b.lang === 'route' ? routeCardHtml(b.text, { prefix: 'chat', ref: m.id, block: idx }) : null);
+        const body = `<div class="pd-bubble pd-md">${renderMarkdown(m.content, { prefix: 'chat', ref: m.id, codeBlock })}</div>`;
         const acts = actionsHtml(m, i === lastBotIdx, isBusy);
         if (isUser) return `<div class="pd-msg user" data-id="${escapeHtml(m.id)}"><div class="pd-col">${body}${acts}</div></div>`;
         return `<div class="pd-msg bot" data-id="${escapeHtml(m.id)}">${avatarHtml(api)}<div class="pd-col"><div class="pd-name">${escapeHtml(api.names().char)}</div>${body}${acts}</div></div>`;
@@ -169,7 +184,8 @@ export function createChatApp() {
         if (!topic || !last || last.role !== 'user') return;
         if (busy(api)) { api.toast(T.chat.busyOther); return; }
         const names = api.names();
-        const instruction = buildInstruction({ history: topic.messages.slice(0, -1), message: last.content, user: names.user, char: names.char });
+        const brief = routeBrief(api.store.data?.route, api.store.data?.notes);
+        const instruction = buildInstruction({ history: topic.messages.slice(0, -1), message: last.content, user: names.user, char: names.char, brief });
         const chatId = api.store.chatId;
         pending = { topicId, chatId };
         lastError = null;
@@ -265,6 +281,13 @@ export function createChatApp() {
             if (addNote(api.store, { text: m.content, source: 'chat' })) api.toast(T.toast.pinned);
         },
         ...makeCodeActions({ source: 'chat', findText: (api, id) => findMsg(api, id)?.content }),
+        /** 航线草稿卡上的「钉成航线」：变成航线 app 里的草稿，跳过去看。 */
+        'route-draft'(el, api) {
+            const m = findMsg(api, el.dataset.ref); if (!m) return;
+            const code = extractCodeBlocks(m.content)[Number(el.dataset.block)];
+            if (code == null || !draftFromChat(api, code)) { api.toast(T.route.parseFailed, 'error'); return; }
+            api.nav.push({ app: 'route', type: 'main' });
+        },
         edit(el, api) { editingMsgId = el.dataset.id; api.render(); const ta = api.shadow.querySelector('.pd-edit-input'); if (ta) { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } },
         'edit-cancel'(el, api) { editingMsgId = null; api.render(); },
         'edit-save'(el, api) {

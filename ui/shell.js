@@ -15,6 +15,7 @@ import { ICON_CLOSE, ICON_CHECK, ICON_CLIP, ICON_SIGNAL, ICON_WIFI, ICON_BATTERY
 import { createChatApp } from '../apps/chat/app.js';
 import { createTheaterApp } from '../apps/theater/app.js';
 import { createNextApp } from '../apps/next/app.js';
+import { createRouteApp } from '../apps/route/app.js';
 import { createNotesApp, frontNotes } from '../apps/notes/app.js';
 
 const SHELL_CSS_URL = new URL('./shell.css', import.meta.url).href;
@@ -26,7 +27,7 @@ const SHELL_CSS_URL = new URL('./shell.css', import.meta.url).href;
 export function createShell({ ctx, env, store, generator, hooks = {} }) {
     // ── 注册表：桌面顺序即表的顺序（每行两个）。 ──
     // 还没做好的 app 可以先挂一个 { id, label, tone, icon, enabled: false } 占位：桌面上显示「即将开放」，点了只弹提示。
-    const APPS = [createChatApp(), createTheaterApp(), createNextApp(), createNotesApp()];
+    const APPS = [createChatApp(), createTheaterApp(), createNextApp(), createRouteApp(), createNotesApp()];
     const appById = id => APPS.find(a => a.id === id);
 
     let host = null, shadow = null, root = null, phone = null, screenEl = null, toastEl = null, bannerEl = null, tagsEl = null, clockEl = null;

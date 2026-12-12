@@ -6,11 +6,12 @@ import { ICON_BACK, ICON_COPY, ICON_EDIT, ICON_TRASH, ICON_UP, ICON_DOWN, ICON_C
 export const NOTES_SKIN_URL = new URL('./skin.css', import.meta.url).href;
 
 /** 加一条便签。聊天 app 的「钉到便签」也走这里，所以放在模块级导出。 */
-export function addNote(store, { text, source = 'manual' }) {
+export function addNote(store, { text, source = 'manual', stage = null }) {
     const t = String(text ?? '').trim();
     if (!t) return null;
     const now = Date.now();
     const note = { id: store.id(), text: t, done: false, createdAt: now, updatedAt: now, source };
+    if (stage) note.stage = stage; // 航线 app「在这段加便签」：钉在这一段
     const ok = store.mutate(d => { d.notes.unshift(note); });
     return ok ? note : null;
 }
@@ -33,13 +34,32 @@ function ordered(store) {
     return [...all.filter(n => !n.done), ...all.filter(n => n.done)];
 }
 
-function cardHtml(n, list) {
+/** 便签钉在航线的哪一段：{ n, title }；没钉、或那段已经删了返回 null。 */
+function stageOf(route, n) {
+    if (!n.stage) return null;
+    const i = (route?.stages || []).findIndex(s => s.id === n.stage);
+    return i < 0 ? null : { n: i + 1, title: route.stages[i].title };
+}
+
+function stageSelectHtml(route, n) {
+    const stages = route?.stages || [];
+    if (!stages.length) return '';
+    const cur = stageOf(route, n) ? n.stage : '';
+    return `<label class="pd-note-stage"><span>${T.notes.stageLabel}</span><select class="pd-note-stage-select">
+        <option value=""${cur ? '' : ' selected'}>${T.notes.noStage}</option>
+        ${stages.map((s, i) => `<option value="${escapeHtml(s.id)}"${s.id === cur ? ' selected' : ''}>${escapeHtml(T.notes.stageOption(i + 1, s.title))}</option>`).join('')}
+    </select></label>`;
+}
+
+function cardHtml(n, list, route) {
     const same = list.filter(x => x.done === n.done);
     const i = same.indexOf(n);
     const src = T.notes.source[n.source] || T.notes.source.manual;
+    const st = stageOf(route, n);
     if (editingId === n.id) {
         return `<li class="pd-note editing" data-id="${escapeHtml(n.id)}">
             <textarea class="pd-note-edit" data-oninput="notes:autosize" rows="3">${escapeHtml(n.text)}</textarea>
+            ${stageSelectHtml(route, n)}
             <div class="pd-note-row">
                 <button class="pd-btn ghost" data-action="notes:edit-cancel">${T.cancel}</button>
                 <button class="pd-btn" data-action="notes:edit-save" data-id="${escapeHtml(n.id)}">${T.notes.editSave}</button>
@@ -49,7 +69,7 @@ function cardHtml(n, list) {
         <button class="pd-note-check" data-action="notes:toggle" data-id="${escapeHtml(n.id)}" aria-pressed="${n.done}" title="${n.done ? T.notes.undo : T.notes.markDone}">${n.done ? ICON_CHECK : ''}</button>
         <div class="pd-note-main">
             <div class="pd-note-text">${escapeHtml(n.text)}</div>
-            <div class="pd-note-meta">${escapeHtml(src)} · ${fmtTime(n.createdAt)}${n.done ? ` · ${T.notes.done}` : ''}</div>
+            <div class="pd-note-meta">${escapeHtml(src)} · ${fmtTime(n.createdAt)}${st ? ` · ${escapeHtml(T.notes.pinnedTo(st.n, st.title))}` : ''}${n.done ? ` · ${T.notes.done}` : ''}</div>
             <div class="pd-note-actions">
                 <button class="pd-icon-btn" data-action="notes:copy" data-id="${escapeHtml(n.id)}" title="${T.copy}">${ICON_COPY}</button>
                 <button class="pd-icon-btn" data-action="notes:edit" data-id="${escapeHtml(n.id)}" title="${T.edit}">${ICON_EDIT}</button>
@@ -63,7 +83,7 @@ function cardHtml(n, list) {
 function listHtml(api) {
     const list = ordered(api.store);
     if (!list.length) return `<div class="pd-empty">${T.notes.empty}</div>`;
-    return `<ul class="pd-note-list">${list.map(n => cardHtml(n, list)).join('')}</ul>`;
+    return `<ul class="pd-note-list">${list.map(n => cardHtml(n, list, api.store.data?.route)).join('')}</ul>`;
 }
 
 export function createNotesApp() {
@@ -97,8 +117,12 @@ export function createNotesApp() {
             const n = find(api, el.dataset.id); if (!n) { editingId = null; api.render(); return; }
             const text = api.shadow.querySelector('.pd-note-edit')?.value.trim();
             if (!text) { api.toast(T.toast.emptyNote); return; }
+            const sel = api.shadow.querySelector('.pd-note-stage-select'); // 没有航线时没有这个框，stage 原样不动
             editingId = null;
-            touch(api, () => { n.text = text; n.updatedAt = Date.now(); });
+            touch(api, () => {
+                n.text = text; n.updatedAt = Date.now();
+                if (sel) { if (sel.value) n.stage = sel.value; else delete n.stage; }
+            });
         },
         async delete(el, api) {
             const n = find(api, el.dataset.id); if (!n) return;

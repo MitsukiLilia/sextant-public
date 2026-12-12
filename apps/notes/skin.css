@@ -21,3 +21,8 @@
 .pd-note.editing { flex-direction: column; }
 .pd-note-edit { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pd-lilac-line); background: var(--pd-surface); font-size: 16px; line-height: 1.5; resize: none; outline: none; }
 .pd-note-row { display: flex; gap: 8px; justify-content: flex-end; width: 100%; }
+
+/* 编辑态：钉在航线的哪一段（原生下拉框） */
+.pd-note-stage { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 14px; color: var(--pd-ink-soft); }
+.pd-note-stage select { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--pd-lilac-line); background: var(--pd-surface); font: inherit; font-size: 15px; color: var(--pd-ink-strong); outline: none; }
+.pd-note-stage select:focus { border-color: var(--pd-lilac); }

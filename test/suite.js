@@ -1,8 +1,9 @@
-// 试衣间的自动化检查：M0 任务书 §10 的十二条 + 几条补充，以及 M1 任务书 §6 的十七条（M1-1 起）。
+// 试衣间的自动化检查：M0 任务书 §10 的十二条 + 几条补充，M1 任务书 §6 的十七条（M1-1 起），以及航线（H-1 起）。
 // 页面加载后可以点「运行全部」，也可以由无头浏览器调用 window.runSuite()。
 import { mock } from './mock-script.js';
-import { fileNameFor, mergeData, normalizeData, emptyData, MAX_NEXT_ROUNDS } from '../core/store.js';
-import { buildInstruction, buildExport, INSTRUCTION_TEMPLATE } from '../apps/chat/app.js';
+import { fileNameFor, mergeData, normalizeData, emptyData, MAX_NEXT_ROUNDS, emptyRoute, normalizeRoute, hashString } from '../core/store.js';
+import { buildInstruction, buildExport, INSTRUCTION_TEMPLATE, ROUTE_SEGMENT as ROUTE_SEGMENT_CHAT } from '../apps/chat/app.js';
+import { parseRoute, stageToFormat, stageToPlain, PLAN_TEMPLATE, buildPlanInstruction, routeBrief, parseStageLine, shouldAsk, lostBasis } from '../apps/route/model.js';
 import { buildInstruction as theaterInstruction, INSTRUCTION_TEMPLATE as THEATER_TEMPLATE, buildExport as theaterExport, splitTitle } from '../apps/theater/app.js';
 import { buildInstruction as nextInstruction, INSTRUCTION_TEMPLATE as NEXT_TEMPLATE } from '../apps/next/app.js';
 
@@ -1042,14 +1043,14 @@ T('M1-15', '下一步：多设备各要一批，合并后两批都在，新的�
     ok(mergeData(d, c).drafts.theater === '本地草稿', '草稿取本地那份');
 });
 
-T('M1-16', '外壳：桌面四个图标都能点进去；返回路径是 各 app → 桌面 → 收起', async () => {
+T('M1-16', '外壳：桌面五个图标（v2.2.0 加了航线）都能点进去；返回路径是 各 app → 桌面 → 收起', async () => {
     await setup(); await openPhone(); await goDesktop();
-    ok($$('.pd-app').map(a => a.dataset.app).join() === 'chat,theater,next,notes', '顺序：聊天、小剧场、下一步、便签');
-    ok($$('.pd-app-label').map(text).join() === '聊天,小剧场,下一步,便签', '标签');
-    ok($$('.pd-app.soon').length === 0 && $$('.pd-app').every(a => a.getAttribute('aria-disabled') !== 'true'), '没有「即将开放」，四个都可点');
-    const marks = { chat: '.pd-topics', theater: '.pd-th-scroll', next: '.pd-next-ask', notes: '.pd-note-add' };
-    const titles = { chat: '聊天', theater: '小剧场', next: '下一步', notes: '便签' };
-    for (const id of ['chat', 'theater', 'next', 'notes']) {
+    ok($$('.pd-app').map(a => a.dataset.app).join() === 'chat,theater,next,route,notes', '顺序：聊天、小剧场、下一步、航线、便签');
+    ok($$('.pd-app-label').map(text).join() === '聊天,小剧场,下一步,航线,便签', '标签');
+    ok($$('.pd-app.soon').length === 0 && $$('.pd-app').every(a => a.getAttribute('aria-disabled') !== 'true'), '没有「即将开放」，五个都可点');
+    const marks = { chat: '.pd-topics', theater: '.pd-th-scroll', next: '.pd-next-ask', route: '.pd-route-scroll', notes: '.pd-note-add' };
+    const titles = { chat: '聊天', theater: '小剧场', next: '下一步', route: '航线', notes: '便签' };
+    for (const id of ['chat', 'theater', 'next', 'route', 'notes']) {
         await openApp(id);
         ok($(marks[id]) && text($('.pd-header-title')) === titles[id], `${titles[id]}打开了`);
         click($('[data-action="back"]')); await sleep(60);
@@ -1106,6 +1107,624 @@ T('M1-17', '版式：阅读页字号行高留白、纯色底；五个场景无�
     ok(m.readBody > 0 && m.ratio.readBody > 0.3, `量到了阅读页正文宽度（${m.readBody}px，占 ${(m.ratio.readBody * 100).toFixed(1)}%）`);
     await window.__scenes.show('next');
     ok($$('.pd-next-body .pd-code').length === 4 && $('.pd-next-pos'), '下一步场景里有四个代码块和位置');
+});
+
+// ── 航线（v2.2.0，任务书-航线 §E） ──
+const RS = () => [
+    { id: 's1', title: '初到小镇', time: '第一周', result: '林夏在小镇住下，认识了酒馆里的人', scene: '搬家、第一次推开酒馆的门', motto: '雨下了一整周。', why: '先让她落脚，读者跟着她认识小镇。' },
+    { id: 's2', title: '屋檐下的钥匙', time: '接下来几天', result: '林夏开始信任沈砚', scene: '借伞、还钥匙、雨停之前的长谈\n预计在这里收：后门的锁', motto: '“雨还没停，你不必现在回答我。”', why: '信任要先在小事上建立，后面矛盾爆发才有分量。' },
+    { id: 's3', title: '雨夜的酒馆', time: '约一周后', result: '矛盾爆发', scene: '暴雨、打烊后的柜台', motto: '', why: '' },
+    { id: 's4', title: '停电的那一晚', time: '再过几天', result: '两人被迫待在同一间屋里，把话说开', scene: '停电、蜡烛', motto: '', why: '' },
+    { id: 's5', title: '春天之前', time: '一个月后', result: '小镇的雨季结束', scene: '转播之夜', motto: '', why: '' },
+];
+function seedRoute(extra = {}) {
+    const ok2 = H().store.mutate(d => { d.route = { ...emptyRoute(), stages: RS(), current: 's2', updatedAt: Date.now() - 1000, ...extra }; });
+    ok(ok2, '航线写入成功');
+}
+const PLAN_REPLY = `## 初到小镇
+时间：第一周
+结果：林夏在小镇住下
+场景：搬家
+题记：雨下了一整周。
+思考：先落脚
+
+## 屋檐下的钥匙
+时间：接下来几天
+结果：林夏开始信任沈砚
+场景：借伞、还钥匙
+
+## 雨夜的酒馆
+时间：约一周后
+结果：矛盾爆发`;
+const routeIdle = () => !H().generator.isBusy('route') && !$('.pd-route-thinking');
+const stageEl = id => $(`.pd-stage[data-id="${id}"]`);
+async function stageMenu(id, act) {
+    click(stageEl(id).querySelector('[data-action="route:menu"]'));
+    ok(stageEl(id).querySelector('.pd-menu.open'), `第 ${id} 段的菜单打开了`);
+    click(stageEl(id).querySelector(`[data-action="route:${act}"]`));
+    await sleep(40);
+}
+async function confirmDialog(yes = true) {
+    await until(() => sh().querySelector('.pd-dialog-mask'), '出现确认框');
+    click(sh().querySelector(`.pd-dialog-mask [data-dlg="${yes ? 'ok' : 'cancel'}"]`));
+    await sleep(40);
+}
+const sigOf = s => hashString(String(s));
+
+T('H-1', '航线格式解析：## 前后空白、全半角冒号、乱序、加粗、缺题记和思考、续行；没有标题或结果的段丢掉；空输入', async () => {
+    let n = 0; const mk = () => `p${++n}`;
+    const txt = `好的，下面是航线。\n\n  ##  第 1 段：初到小镇 \n时间: 第一周\n结果：林夏在小镇住下\n场景：搬家\n题记：雨下了一整周。\n思考：先让她落脚\n\n##屋檐下的钥匙\n**结果**：林夏开始信任沈砚\n- 时间：接下来几天\n场景：借伞、还钥匙\n预计在这里收：后门的锁\n\n## 没有结果的一段\n时间：之后\n场景：随便\n\n### 《雨夜的酒馆》\n结果：矛盾爆发\n下一行接着写结果\n\n这行是空行之后的闲话，不属于任何字段\n\n## \n结果：没有标题的一段`;
+    const st = parseRoute(txt, mk);
+    ok(st.length === 3, `解析出三段（实际 ${st.length}：${st.map(s => s.title).join('|')}）`);
+    ok(st.map(s => s.title).join('|') === '初到小镇|屋檐下的钥匙|雨夜的酒馆', '标题去掉了「第 1 段：」和书名号');
+    ok(st[0].time === '第一周' && st[0].result === '林夏在小镇住下' && st[0].motto === '雨下了一整周。' && st[0].why === '先让她落脚', '半角冒号、全部字段');
+    ok(st[1].time === '接下来几天' && st[1].result === '林夏开始信任沈砚' && st[1].motto === '' && st[1].why === '', '乱序、加粗、列表符号、缺题记和思考');
+    ok(st[1].scene === '借伞、还钥匙\n预计在这里收：后门的锁', `「预计在这里收」照字留在场景里（${JSON.stringify(st[1].scene)}）`);
+    ok(st[2].result === '矛盾爆发\n下一行接着写结果' && !JSON.stringify(st).includes('闲话'), '续行接上，空行之后的闲话不收');
+    ok(st.map(s => s.id).join() === 'p1,p2,p3', '每段都发了 id');
+    ok(parseRoute('').length === 0 && parseRoute(null).length === 0 && parseRoute('随便聊聊，没有航线。').length === 0, '空输入、没有段：空数组');
+    ok(parseRoute('## 只有标题\n时间：明天').length === 0, '只有标题没有结果：丢掉');
+    ok(parseRoute('```route\n## 甲\n结果：乙\n```').length === 1, '带着围栏也认');
+    ok(stageToFormat(st[1]) === '## 屋檐下的钥匙\n时间：接下来几天\n结果：林夏开始信任沈砚\n场景：借伞、还钥匙\n预计在这里收：后门的锁', 'D1 格式写回（空字段不写）');
+    ok(stageToPlain(st[0], 1).startsWith('第 1 段 初到小镇\n时间：第一周\n结果：'), '复制用的纯文字');
+});
+
+T('H-2', '旧数据文件（没有 route）读入正常；normalize 补齐、过滤坏字段；合并按 updatedAt 整体取较新', async () => {
+    const old = { version: 1, chatId: 'x', savedAt: 5, chat: { topics: [] }, notes: [{ id: 'n1', text: '旧便签', done: false, createdAt: 1, updatedAt: 1, source: 'manual' }], theater: [], next: { rounds: [] }, drafts: { theater: '', next: '' }, tomb: {} };
+    const d = normalizeData(old, 'x');
+    ok(JSON.stringify(d.route) === JSON.stringify(emptyRoute()), '没有 route：补成空航线');
+    ok(d.notes.length === 1 && d.notes[0].stage === undefined, '便签原样');
+    const r = normalizeRoute({ stages: [{ id: 'a', title: '甲', result: '乙' }, { title: '没有 id' }, null], current: 'zzz', moves: Array.from({ length: 25 }, (_, i) => ({ to: 'a', floor: i, sig: 'x', by: 'author', at: i })), ask: { floor: 3 }, askNo: { floor: 'abc' }, draft: { stages: [] }, updatedAt: '7' });
+    ok(r.stages.length === 1 && r.stages[0].scene === '' && r.current === null, '没有 id 的段丢掉，缺的字段补空，current 指向不存在的段时清空');
+    ok(r.moves.length === 20 && r.moves[0].floor === 5, 'moves 只留最近 20 条');
+    ok(r.ask === null && r.askNo === null && r.draft === null && r.updatedAt === 7, '坏的 ask / askNo / 空草稿都清掉');
+    // 合并：整体取较新；一样新取本地
+    const a = emptyData('x'), b = emptyData('x');
+    a.route = { ...emptyRoute(), stages: [{ id: 'a1', title: '本地', result: '一' }], updatedAt: 10 };
+    b.route = { ...emptyRoute(), stages: [{ id: 'b1', title: '远端', result: '二' }], updatedAt: 20 };
+    ok(mergeData(b, a).route.stages[0].id === 'b1' && mergeData(a, b).route.stages[0].id === 'b1', '远端较新就取远端，不逐段合并');
+    b.route.updatedAt = 10;
+    ok(mergeData(b, a).route.stages[0].id === 'a1', '一样新时取本地');
+    ok(mergeData(emptyData('x'), normalizeData(old, 'x')).route.stages.length === 0, '两边都没有航线也不出错');
+    // 真走一遍读文件：服务端上是一份没有 route 的旧文件
+    const id = 'old-' + Date.now();
+    mock.reset(); await clearIDB();
+    mock.server.files.set(fileNameFor(id), JSON.stringify({ ...old, chatId: id }));
+    await mock.switchChat(id);
+    await until(() => H().store.chatId === id && H().store.status.ready, '旧文件读入');
+    ok(doc().notes.length === 1 && doc().route.stages.length === 0 && !H().store.status.readFailed, '读进来了，便签在，航线是空的');
+    await openApp('route');
+    ok(text($('.pd-route-empty')).includes('不会影响主聊天') && $('[data-action="route:plan"]') && !$('[data-action="route:from-main"]'), '航线 app 是空状态：一句说明 + 「和顾问排一条航线」');
+    ok(text($('[data-action="route:plan"]')) === '和顾问排一条航线', '按钮文字');
+});
+
+T('H-3', '排航线：指令逐字；草稿预览（这是草稿、钉住、放弃）；钉住后 current 指向第一段并记一条 move；解析不出时报错不留草稿', async () => {
+    await setup();
+    mock.gen.reply = () => PLAN_REPLY;
+    await openApp('route');
+    click($('[data-action="route:plan"]'));
+    await until(() => $('.pd-route-draftbar') && routeIdle(), '出了草稿');
+    const call = mock.gen.calls.at(-1);
+    ok(call === PLAN_TEMPLATE && call === buildPlanInstruction(), '新排：指令就是 PLAN_TEMPLATE 原文');
+    ok(!call.includes('重排'), '没有重排那一段');
+    const R = () => doc().route;
+    ok(R().stages.length === 0 && R().draft.stages.length === 3 && R().draft.from === 'route' && R().draft.keepUntil === null && R().draft.base === 0, '草稿存在 draft 里，正式航线没动');
+    ok(text($('.pd-route-draftbar')).includes('这是草稿') && $('[data-action="route:pin"]') && $('[data-action="route:discard"]'), '草稿条：这是草稿 + 钉住 + 放弃');
+    ok(!$('.pd-route-foot') && !$('.pd-stage-more'), '草稿预览里没有底部按钮、没有「⋯」');
+    ok($$('.pd-stage').length === 3 && $('.pd-stage.current .pd-stage-chip') && text($('.pd-stage.current .pd-stage-chip')) === '现在' && text($('.pd-stage.next .pd-stage-chip')) === '下一段', '和正式航线一样的样子：第一段标「现在」，第二段标「下一段」');
+    // 放弃
+    click($('[data-action="route:discard"]')); await sleep(40);
+    ok(R().draft === null && R().stages.length === 0 && $('.pd-route-empty'), '放弃：草稿没了，回到空状态');
+    // 再排一次并钉住
+    click($('[data-action="route:plan"]'));
+    await until(() => $('.pd-route-draftbar') && routeIdle(), '又出了草稿');
+    const draftIds = R().draft.stages.map(s => s.id);
+    click($('[data-action="route:pin"]')); await sleep(40);
+    ok(R().draft === null && R().stages.map(s => s.id).join() === draftIds.join() && R().current === draftIds[0], '钉住：段就是草稿，current 指向第一段');
+    const mv = R().moves;
+    ok(mv.length === 1 && mv[0].by === 'author' && mv[0].to === draftIds[0] && mv[0].floor === 12 && mv[0].sig === sigOf('第 12 楼'), `记了一条 move（by author、第 12 楼、那一楼的指纹）`);
+    ok(R().updatedAt > 0 && text($('.pd-toast')).includes('已钉成航线'), 'updatedAt 更新、提示已钉');
+    ok($('.pd-route-foot') && text($$('.pd-route-foot .pd-btn')[0]) === '从现在这段起重排' && text($$('.pd-route-foot .pd-btn')[1]) === '手动加一段', '底部两个按钮');
+    ok(!$('[data-action="route:copy-current"]') && !$$('.pd-route-foot .pd-btn').some(b => text(b).includes('复制')), '没有「复制当前段」主按钮');
+    ok(text($('.pd-stage.current .pd-stage-title')).includes('初到小镇') && text($('.pd-stage.current')).includes('雨下了一整周'), '「现在」那段默认展开');
+    // 解析不出
+    seedRoute();
+    mock.gen.reply = () => '我觉得可以先这样：让他们多待一会儿。';
+    const before = JSON.stringify(R());
+    click($('[data-action="route:plan"]'));
+    await until(() => $('.pd-error') && routeIdle(), '出现错误卡');
+    ok(text($('.pd-error-text')).includes('没有读出任何一段') && $('[data-action="route:retry"]'), '解析不出：报错 + 重试');
+    ok(JSON.stringify(R()) === before, '航线和草稿都没动');
+    mock.gen.mode = 'fail';
+    click($('[data-action="route:retry"]'));
+    await until(() => text($('.pd-error-text')).includes('API 返回 429'), '请求失败：错误原话');
+    mock.gen.mode = 'ok';
+});
+
+T('H-4', '重排：保留的段原样交给模型、只写从「现在」起的段；钉住 = 保留的段 + 草稿段，current 指向草稿第一段', async () => {
+    await setup(); seedRoute({ current: 's3' });
+    mock.gen.reply = () => '## 新的雨夜\n时间：三天后\n结果：误会说开\n\n## 新的春天\n时间：一个月后\n结果：雨季结束';
+    await openApp('route');
+    click($('[data-action="route:plan"]'));
+    await until(() => $('.pd-route-draftbar') && routeIdle(), '出了草稿');
+    const call = mock.gen.calls.at(-1);
+    const kept = RS().slice(0, 2);
+    ok(call === buildPlanInstruction({ kept }), '指令 = buildPlanInstruction（保留前两段）');
+    ok(call.includes('这次是重排') && call.includes('第 3 段') && call.includes(stageToFormat(kept[0])) && call.includes(stageToFormat(kept[1])), '保留的两段按 D1 格式原样给出，写明从第 3 段起');
+    ok(!call.includes('雨夜的酒馆') && !call.includes('停电的那一晚'), '「现在」及之后的旧段不给');
+    ok(call.startsWith(PLAN_TEMPLATE.slice(0, PLAN_TEMPLATE.indexOf('- 还没回收的伏笔'))) && call.endsWith(PLAN_TEMPLATE.slice(PLAN_TEMPLATE.indexOf('- 还没回收的伏笔'))), '模板其余部分逐字');
+    ok($$('.pd-stage').length === 4 && $$('.pd-stage.walked').length === 2 && text($('.pd-stage.current .pd-stage-title')).includes('新的雨夜'), '预览：保留的两段是走过的样子，草稿第一段是「现在」');
+    const d = doc().route.draft;
+    ok(d.keepUntil === 's3' && d.from === 'route', 'keepUntil 是原来的「现在」');
+    click($('[data-action="route:pin"]')); await sleep(40);
+    const R = doc().route;
+    ok(R.stages.length === 4 && R.stages[0].id === 's1' && R.stages[1].id === 's2' && R.stages[2].title === '新的雨夜' && R.stages[3].title === '新的春天', '钉住：s1 s2 + 两段新段');
+    ok(R.current === R.stages[2].id && R.moves.at(-1).by === 'author' && R.moves.at(-1).to === R.current, 'current 指向草稿第一段，记了 move');
+    // 没有「现在」时叫「和顾问重排」，整条重排
+    H().store.mutate(x => { x.route.current = null; x.route.updatedAt = Date.now(); }); H().shell.api.render(); await sleep(30);
+    ok(text($$('.pd-route-foot .pd-btn')[0]) === '和顾问重排', '没有「现在」时按钮叫「和顾问重排」');
+    click($('[data-action="route:plan"]'));
+    await until(() => $('.pd-route-draftbar') && routeIdle(), '出了草稿');
+    ok(mock.gen.calls.at(-1) === PLAN_TEMPLATE && doc().route.draft.keepUntil === null, '没有「现在」：按新排发指令，不保留');
+});
+
+T('H-5', '钉住前航线被改过（base ≠ updatedAt）：先提示「航线在这期间改过，钉住会覆盖」，再点一次才覆盖', async () => {
+    await setup(); seedRoute({ current: 's2' });
+    mock.gen.mode = 'hold';
+    await openApp('route');
+    click($('[data-action="route:plan"]'));
+    await until(() => mock.gen.held, '生成挂起');
+    ok($('.pd-route-thinking') && $('[data-action="route:plan"]').disabled, '排的时候：「顾问在排航线…」，按钮禁用');
+    // 排的期间作者改了一段
+    await stageMenu('s4', 'edit');
+    await until(() => $('.pd-route-form'), '编辑页');
+    typeInto($('[data-field="title"]'), '停电的那一晚（改）');
+    click($('[data-action="route:save"]')); await sleep(40);
+    const editedAt = doc().route.updatedAt;
+    mock.release('## 新段甲\n结果：甲\n\n## 新段乙\n结果：乙');
+    await until(() => $('.pd-route-draftbar') && routeIdle(), '出了草稿');
+    ok(doc().route.draft.base < editedAt, 'base 是发出时的 updatedAt');
+    click($('[data-action="route:pin"]')); await sleep(40);
+    ok(text($('.pd-route-draftbar')).includes('航线在这期间改过，钉住会覆盖') && text($('[data-action="route:pin"]')) === '仍然钉住', '第一次点：提示会覆盖');
+    ok(doc().route.draft && doc().route.stages.length === 5 && doc().route.updatedAt === editedAt, '还没有覆盖');
+    click($('[data-action="route:pin"]')); await sleep(40);
+    const R = doc().route;
+    ok(!R.draft && R.stages.map(s => s.title).join('|') === '初到小镇|新段甲|新段乙', '再点一次：覆盖（保留 s1，从 s2 起换成草稿）');
+    ok(!$('.pd-route-draftbar'), '草稿条没了');
+    mock.gen.mode = 'ok';
+});
+
+T('H-6', '每段的「⋯」：设为现在（记 move）/ 编辑 / 上方下方插入 / 上移下移 / 删除 / 复制这一段；走过的段可以点开；创作思考默认折叠；钉在这段的便签', async () => {
+    await setup(); seedRoute({ current: 's2' });
+    H().store.mutate(d => {
+        const t = Date.now();
+        d.notes.push({ id: 'pn1', text: '到这里让他发现那封信', done: false, createdAt: t, updatedAt: t, source: 'manual', stage: 's2' },
+            { id: 'pn2', text: '已经用完的一条', done: true, createdAt: t, updatedAt: t, source: 'manual', stage: 's2' });
+    });
+    await openApp('route');
+    ok($$('.pd-stage').map(e => e.className.split(' ')[1]).join() === 'walked,current,next,later,later', '走过 / 现在 / 下一段 / 后面的');
+    ok(text(stageEl('s3')).includes('约一周后') && text(stageEl('s3')).includes('矛盾爆发') && !text(stageEl('s3')).includes('暴雨'), '下一段：时间和结果');
+    ok(!stageEl('s4').querySelector('.pd-stage-body') && stageEl('s4').querySelector('.pd-stage-fold'), '后面的段折成一行');
+    ok(!stageEl('s1').querySelector('.pd-stage-body'), '走过的段默认不展开');
+    click(stageEl('s1').querySelector('[data-action="route:toggle"]')); await sleep(30);
+    ok(text(stageEl('s1')).includes('搬家、第一次推开酒馆的门') && text(stageEl('s1')).includes('雨下了一整周'), '走过的段可以点开看全部字段');
+    ok(text(stageEl('s2')).includes('预计在这里收：后门的锁'), '「预计在这里收」照字显示');
+    ok(stageEl('s2').querySelector('[data-action="route:why"]') && !stageEl('s2').querySelector('.pd-stage-why'), '创作思考默认折叠');
+    click(stageEl('s2').querySelector('[data-action="route:why"]')); await sleep(30);
+    ok(text(stageEl('s2').querySelector('.pd-stage-why')).includes('信任要先在小事上建立'), '点开创作思考');
+    const slips = stageEl('s2').querySelectorAll('.pd-stage-note');
+    ok(slips.length === 1 && text(slips[0]) === '到这里让他发现那封信', '钉在这段、没用完的便签以便签条显示');
+    click(slips[0]); await sleep(60);
+    ok($('.pd-note-add') && text($('.pd-header-title')) === '便签', '点便签条跳到便签 app');
+    click($('[data-action="back"]')); await sleep(60);
+    ok($('.pd-route-scroll'), '返回回到航线');
+    // 设为现在
+    await stageMenu('s4', 'set-current');
+    let R = doc().route;
+    ok(R.current === 's4' && R.moves.length === 1 && R.moves[0].by === 'author' && R.moves[0].floor === 12 && R.moves[0].sig === sigOf('第 12 楼'), '设为现在：current 变了，记一条 by author 的 move');
+    ok(text($('.pd-stage.current .pd-stage-title')).includes('停电的那一晚'), '界面上「现在」移过去了');
+    // 编辑
+    await stageMenu('s5', 'edit');
+    await until(() => $('.pd-route-form'), '编辑页');
+    ok(['title', 'time', 'result', 'scene', 'motto', 'why'].every(k => $(`[data-field="${k}"]`)) && $('[data-field="title"]').value === '春天之前', '六个字段，预填原值');
+    typeInto($('[data-field="title"]'), '');
+    click($('[data-action="route:save"]')); await sleep(30);
+    ok(text($('.pd-toast')).includes('先写段标题') && $('.pd-route-form'), '标题空着不能保存');
+    typeInto($('[data-field="title"]'), '春天来之前');
+    typeInto($('[data-field="why"]'), '收尾要轻');
+    click($('[data-action="route:save"]')); await sleep(40);
+    R = doc().route;
+    ok(R.stages[4].title === '春天来之前' && R.stages[4].why === '收尾要轻' && R.stages[4].id === 's5', '保存：同一段 id 不变');
+    // 上方 / 下方插入
+    await stageMenu('s3', 'insert-above');
+    typeInto($('[data-field="title"]'), '插在雨夜之前'); typeInto($('[data-field="result"]'), '甲');
+    click($('[data-action="route:save"]')); await sleep(40);
+    await stageMenu('s3', 'insert-below');
+    typeInto($('[data-field="title"]'), '插在雨夜之后'); typeInto($('[data-field="result"]'), '乙');
+    click($('[data-action="route:save"]')); await sleep(40);
+    ok(doc().route.stages.map(s => s.title).slice(1, 5).join('|') === '屋檐下的钥匙|插在雨夜之前|雨夜的酒馆|插在雨夜之后', '上方、下方插入的位置对');
+    // 手动加一段（末尾）
+    click($('[data-action="route:add"]')); await until(() => $('.pd-route-form'), '编辑页');
+    ok(text($('.pd-header-title')) === '加一段', '新的一段的标题');
+    typeInto($('[data-field="title"]'), '尾声'); click($('[data-action="route:save"]')); await sleep(40);
+    ok(doc().route.stages.at(-1).title === '尾声' && doc().route.stages.length === 8, '加在末尾');
+    // 上移 / 下移
+    await stageMenu('s1', 'down');
+    ok(doc().route.stages[0].id === 's2' && doc().route.stages[1].id === 's1', '下移');
+    await stageMenu('s1', 'up');
+    ok(doc().route.stages[0].id === 's1', '上移');
+    ok(stageEl('s1').querySelector('[data-action="route:up"]').disabled, '第一段不能上移');
+    // 复制这一段
+    await withClipboard(async got => {
+        await stageMenu('s3', 'copy');
+        await until(() => got.length === 1, '复制了');
+        ok(got[0] === stageToPlain(doc().route.stages.find(s => s.id === 's3'), 4) && got[0].startsWith('第 4 段 雨夜的酒馆\n时间：约一周后'), `纯文字（${JSON.stringify(got[0].slice(0, 30))}）`);
+    });
+    // 删除：取消不删；确认删；删的是「现在」那段时 current 清空
+    await stageMenu('s4', 'delete'); await confirmDialog(false);
+    ok(doc().route.stages.some(s => s.id === 's4'), '取消：还在');
+    await stageMenu('s4', 'delete'); await confirmDialog(true);
+    ok(!doc().route.stages.some(s => s.id === 's4') && doc().route.current === null, '确认：删了，删的是「现在」那段时没有「现在」了');
+    ok(text($$('.pd-route-foot .pd-btn')[0]) === '和顾问重排', '没有「现在」：按钮叫「和顾问重排」');
+    ok(H().store.data.route.updatedAt > 0 && mock.gen.calls.length === 0, '整个过程没有调模型');
+    await H().store.flush();
+    await saved(H().store.chatId, f => f.route?.stages?.length === 7, '存到了服务端');
+});
+
+T('H-7', '下一步接上航线：指令里只给当前段＋下一段和钉在上面的便签；〔……〕标签、「航线：」小卡、「所在段」不显示；写 ask 后两处提示条；移过去记 confirm', async () => {
+    await setup(); seedRoute({ current: 's2' });
+    H().store.mutate(d => {
+        const t = Date.now();
+        const n = (id, text, stage, done = false) => ({ id, text, done, createdAt: t, updatedAt: t, source: 'manual', ...(stage ? { stage } : {}) });
+        d.notes.push(n('a', '钉在第二段的便签', 's2'), n('b', '钉在第三段的便签', 's3'), n('c', '钉在第四段的便签', 's4'), n('d', '钉在第二段但用完了', 's2', true), n('e', '没钉在段上的便签'));
+    });
+    const F = '```';
+    const reply = `航线：支线展开中：林夏在小镇集市闲逛；第 2 段的『还钥匙』还留着，想回主线时随时能接。
+
+### 雨停前把钥匙还回去〔进入第 3 段〕
+**时间跨度**：接着当前场景
+把集市的戏收住。
+
+${F}
+林夏低头翻了翻口袋，才发现钥匙还在。
+${F}
+
+### 当天夜里，他一个人回到酒馆〔仍在第 2 段〕
+**时间跨度**：当天夜里
+
+${F}
+收工之后，沈砚没有回家。
+${F}
+
+所在段：3`;
+    mock.gen.reply = () => reply;
+    await nextAsk('想往悬疑走一点');
+    const call = mock.gen.calls.at(-1);
+    const brief = routeBrief(doc().route, doc().notes);
+    ok(call === nextInstruction({ hint: '想往悬疑走一点', brief }), '指令 = buildInstruction（方向 + 航线）');
+    ok(call.includes('【航线】') && call.indexOf('【航线】') < call.indexOf('请给出四条不同的走法') && call.indexOf('作者这次想要的方向') < call.indexOf('【航线】'), '航线一段在方向之后、「请给出四条」之前');
+    ok(['现在是第 2 段：屋檐下的钥匙', '时间：接下来几天', '结果：林夏开始信任沈砚', '场景：借伞、还钥匙', '题记：“雨还没停', '思考：信任要先在小事上建立'].every(x => call.includes(x)), '当前段全部字段');
+    ok(call.includes('下一段是第 3 段：雨夜的酒馆\n时间：约一周后\n结果：矛盾爆发') && !call.includes('暴雨、打烊后的柜台'), '下一段只给时间、标题、结果');
+    ok(!call.includes('停电的那一晚') && !call.includes('春天之前') && !call.includes('初到小镇'), '别的段不给');
+    ok(call.includes('钉在第二段的便签') && call.includes('钉在第三段的便签') && !call.includes('钉在第四段') && !call.includes('用完了') && !call.includes('没钉在段上'), '只带钉在这两段上、没用完的便签');
+    ok(call.includes('〔仍在第 2 段〕或〔进入第 3 段〕') && call.includes('「所在段：N」') && call.includes('「航线：」开头') && call.includes('不用「偏离」「还没发生」这类词'), '三条要求都在');
+    // 渲染
+    const tags = $$('.pd-next-tag');
+    ok(tags.length === 2 && text(tags[0]) === '进入第 3 段' && tags[0].classList.contains('go') && text(tags[1]) === '仍在第 2 段' && tags[1].classList.contains('stay'), '〔……〕画成小标签：进入水色、仍在藤紫');
+    ok(!text($('.pd-next-body')).includes('〔') && text($$('.pd-next-way')[0]).startsWith('雨停前把钥匙还回去'), '标题里不再留着〔〕');
+    const card = $('.pd-next-routeline');
+    ok(card && card.classList.contains('side') && text(card).includes('支线展开中') && $('[data-action="next:hold"]'), '「航线：」一行画成小卡（支线：浅水色）+「先逛着」');
+    ok(!text($('.pd-next-body')).includes('所在段') && !text($('.pd-next-body')).includes('航线：'), '「所在段」那一行和「航线：」那一行不在正文里');
+    ok(text($('.pd-next-strip')) === '现在：第 2 段 屋檐下的钥匙 → 下一段：雨夜的酒馆', `航线细条（${text($('.pd-next-strip'))}）`);
+    // 代码块序号不受影响
+    await withClipboard(async got => {
+        click($('[data-action="next:copy-code"][data-block="1"]'));
+        await until(() => got.length === 1, '复制');
+        ok(got[0] === '收工之后，沈砚没有回家。', '复制第二块拿到第二块原文');
+    });
+    // ask
+    const R = () => doc().route;
+    ok(R().ask && R().ask.to === 's3' && R().ask.floor === 12 && R().ask.sig === sigOf('第 12 楼'), '所在段：3 ≠ 当前段 → 写了 ask（第 3 段的 id、这批的楼号、指纹）');
+    ok(R().current === 's2', '「现在」本身没动');
+    ok(text($('.pd-route-banner')).includes('好像已经进入第 3 段《雨夜的酒馆》了，要移过去吗？') && $('.pd-route-banner [data-action="route:ask-yes"]'), '下一步页面上有提示条');
+    // 先逛着
+    click($('[data-action="next:hold"]')); await sleep(40);
+    ok(doc().next.rounds[0].routeFold === true && $('.pd-next-routeline.folded') && !$('[data-action="next:hold"]'), '先逛着：折成一行小字，存在这一批上');
+    // 细条进航线 app，提示条也在
+    click($('.pd-next-strip')); await sleep(60);
+    ok($('.pd-route-scroll') && text($('.pd-route-banner')).includes('好像已经进入第 3 段'), '点细条进航线 app，顶部也有提示条');
+    click($('[data-action="route:ask-yes"]')); await sleep(40);
+    const mv = R().moves.at(-1);
+    ok(R().current === 's3' && R().ask === null && mv.by === 'confirm' && mv.to === 's3' && mv.floor === 12 && mv.sig === sigOf('第 12 楼'), '移过去：current = s3，记一条 confirm（用 ask 的楼号和指纹），清掉 ask');
+    ok(!$('.pd-route-banner') && text($('.pd-stage.current .pd-stage-title')).includes('雨夜的酒馆'), '提示条没了，「现在」在第 3 段');
+    // 「换一批」按钮文字
+    click($('[data-action="back"]')); await sleep(60);
+    ok($('.pd-next-input').value === '想往悬疑走一点' && text($('.pd-next-go')) === '按这个方向出一批', '输入框里有方向：「按这个方向出一批」');
+    typeInto($('.pd-next-input'), '');
+    ok(text($('.pd-next-go')) === '换一批', '清空方向：照旧「换一批」');
+    typeInto($('.pd-next-input'), '换个方向');
+    ok(text($('.pd-next-go')) === '按这个方向出一批', '边打字边变');
+});
+
+T('H-8', '「所在段：N」：严格只认整数；越界、等于当前段不问；点「还没」后不满 5 楼不问，满了再问；可以往回跳', async () => {
+    ok(parseStageLine('一\n所在段：3') === 3 && parseStageLine('**所在段：2**') === 2 && parseStageLine('所在段: 4 ') === 4, '认：全角、加粗、半角冒号');
+    ok(parseStageLine('所在段：第3段') === null && parseStageLine('所在段：2～3') === null && parseStageLine('我觉得所在段：3') === null && parseStageLine('') === null, '不认：带字、范围、不在行首');
+    ok(parseStageLine('所在段：2\n所在段：4') === 4, '多行取最后一行');
+    ok(!shouldAsk({ n: 0, count: 5, curNo: 2, floor: 12, askNo: null }) && !shouldAsk({ n: 6, count: 5, curNo: 2, floor: 12, askNo: null }) && !shouldAsk({ n: 2, count: 5, curNo: 2, floor: 12, askNo: null }), '纯函数：越界、等于当前不问');
+    ok(!shouldAsk({ n: 3, count: 5, curNo: 2, floor: 14, askNo: { floor: 10 } }) && shouldAsk({ n: 3, count: 5, curNo: 2, floor: 15, askNo: { floor: 10 } }), '纯函数：askNo + 5 楼');
+    await setup(); seedRoute({ current: 's2' });
+    let n = '2';
+    mock.gen.reply = () => `航线：在主线上，正在推进还钥匙。\n\n### 一条〔仍在第 2 段〕\n**时间跨度**：接着当前场景\n\n所在段：${n}`;
+    await nextAsk('');
+    ok(doc().route.ask === null, '等于当前段：不问');
+    ok($('.pd-next-routeline.main'), '主线：浅藤紫的小卡');
+    n = '9'; await nextAskAgain();
+    ok(doc().route.ask === null, '越界：不问');
+    n = '第3段'; await nextAskAgain();
+    ok(doc().route.ask === null, '不是整数：不问');
+    n = '3'; await nextAskAgain();
+    ok(doc().route.ask?.to === 's3', '进入第 3 段：问');
+    click($('[data-action="route:ask-no"]')); await sleep(40);
+    ok(doc().route.ask === null && doc().route.askNo?.floor === 12 && doc().route.current === 's2', '还没：清掉 ask，记 askNo（当前楼号 12），现在不动');
+    ok(!$('.pd-route-banner'), '提示条没了');
+    mock.chat.floors = 17; // 第 16 楼：只过了 4 楼
+    await nextAskAgain();
+    ok(doc().route.ask === null, '不满 5 楼：不问');
+    mock.chat.floors = 18; // 第 17 楼
+    await nextAskAgain();
+    ok(doc().route.ask?.to === 's3' && doc().route.ask.floor === 17, '满 5 楼：再问');
+    // 往回跳
+    H().store.mutate(d => { d.route.ask = null; d.route.askNo = null; });
+    n = '1'; await nextAskAgain();
+    ok(doc().route.ask?.to === 's1' && text($('.pd-route-banner')).includes('第 1 段《初到小镇》'), '可以往回：第 1 段');
+    // 生成期间作者自己挪了「现在」：这一批不问
+    H().store.mutate(d => { d.route.ask = null; });
+    mock.gen.mode = 'hold';
+    click($('[data-action="next:ask"]'));
+    await until(() => mock.gen.held, '挂起');
+    H().store.mutate(d => { d.route.current = 's4'; d.route.updatedAt = Date.now(); });
+    mock.release(`### 一条〔仍在第 2 段〕\n\n所在段：3`);
+    await until(nextIdle, '出结果');
+    ok(doc().route.ask === null, '发出后「现在」被挪过：不问');
+    mock.gen.mode = 'ok';
+});
+
+T('H-9', '没有航线（或没有「现在」）时：下一步指令和 v2.1.0 一字不差、没有细条；聊天指令不带航线', async () => {
+    await setup();
+    await nextAsk('想往悬疑走一点');
+    let call = mock.gen.calls.at(-1);
+    ok(call === nextInstruction({ hint: '想往悬疑走一点' }) && !call.includes('【航线】') && !call.includes('所在段'), '没有航线：和原来一样');
+    const [head, tail] = NEXT_TEMPLATE.split('{{hint}}');
+    ok(call === head + '想往悬疑走一点' + tail, '逐字等于 v2.1.0 的模板');
+    ok(!$('.pd-next-strip') && !$('.pd-route-banner') && !$('.pd-next-routeline'), '没有细条、提示条、小卡');
+    seedRoute({ current: null });
+    await nextAskAgain();
+    call = mock.gen.calls.at(-1);
+    ok(call === nextInstruction({ hint: '想往悬疑走一点' }) && !$('.pd-next-strip'), '有段但没有「现在」：也和原来一样');
+    // 这一批不是带航线出的：〔〕和「航线：」照字显示
+    mock.gen.reply = () => '航线：这一行照字显示\n\n### 标题〔进入第 3 段〕';
+    await nextAskAgain();
+    ok(!$('.pd-next-tag') && !$('.pd-next-routeline') && text($('.pd-next-body')).includes('航线：这一行照字显示'), '不是带航线出的一批：原样显示');
+    // 聊天
+    await newTopic();
+    await sendText('雨夜那场戏怎么收？');
+    call = mock.gen.calls.at(-1);
+    ok(!call.includes('【航线】') && call.includes('语言标记为 route 的代码块'), '没有「现在」：聊天指令不带航线，但有排航线的那一句');
+});
+
+T('H-10', '依据消失：move 的那一楼被删、被 swipe 后指纹变了 → 提示「退回」「不用」；「不用」后不再问；「退回」回到上一段', async () => {
+    await setup(); seedRoute({ current: null });
+    await openApp('route');
+    await stageMenu('s1', 'set-current');               // 第 12 楼
+    mock.chat.floors = 15;
+    await stageMenu('s2', 'set-current');               // 第 14 楼
+    const R = () => doc().route;
+    ok(R().moves.length === 2 && R().moves[1].floor === 14 && !$('.pd-route-banner'), '两条 move，没有提示');
+    // swipe：那一楼显示的版本变了
+    mock.chat.mes[14] = '第 14 楼（换了一个 swipe）';
+    H().shell.api.render(); await sleep(30);
+    ok(text($('.pd-route-banner')) .includes('把「现在」移到第 2 段的那一楼已经变了，要退回到第 1 段吗？') && $('[data-action="route:lost-back"]') && $('[data-action="route:lost-keep"]'), 'swipe 后：提示退回到第 1 段');
+    // 下一步页面也看得到
+    await openApp('next');
+    ok(text($('.pd-route-banner')).includes('那一楼已经变了'), '下一步页面上也有');
+    await openApp('route');
+    click($('[data-action="route:lost-keep"]')); await sleep(40);
+    ok(R().moves[1].sig === sigOf('第 14 楼（换了一个 swipe）') && R().current === 's2' && !$('.pd-route-banner'), '不用：指纹更新成现在的，「现在」不动，不再问');
+    H().shell.api.render(); await sleep(30);
+    ok(!$('.pd-route-banner'), '重画后也不问');
+    // 那一楼被删了
+    mock.chat.floors = 14;
+    H().shell.api.render(); await sleep(30);
+    ok(text($('.pd-route-banner')).includes('退回到第 1 段'), '楼被删：提示');
+    click($('[data-action="route:lost-back"]')); await sleep(40);
+    ok(R().current === 's1' && R().moves.length === 1 && !$('.pd-route-banner'), '退回：「现在」回到第 1 段，那条 move 撤掉；第 12 楼没变，不再提示');
+    // 只有一条 move 时：退回到没有「现在」
+    mock.chat.mes[12] = '第 12 楼（重写过）';
+    H().shell.api.render(); await sleep(30);
+    ok(text($('.pd-route-banner')).includes('要退回到还没有「现在」的时候吗？'), '没有上一条：退回到没有「现在」');
+    click($('[data-action="route:lost-back"]')); await sleep(40);
+    ok(R().current === null && R().moves.length === 0, '退回后没有「现在」');
+    // 楼没了时点「不用」：以后不再拿它比
+    mock.chat.mes = {}; mock.chat.floors = 13;
+    await stageMenu('s3', 'set-current');
+    mock.chat.floors = 5;
+    H().shell.api.render(); await sleep(30);
+    ok($('.pd-route-banner'), '楼没了：提示');
+    click($('[data-action="route:lost-keep"]')); await sleep(40);
+    mock.chat.floors = 30; H().shell.api.render(); await sleep(30);
+    ok(!$('.pd-route-banner') && R().moves.at(-1).floor === null, '不用：不再问（这条 move 不再有楼号）');
+    // 纯函数：最近一次 move 不是「现在」的来由（之后删了那段）时不判断
+    const r = { ...emptyRoute(), stages: RS(), current: null, moves: [{ to: 's2', floor: 99, sig: 'x', by: 'author', at: 1 }] };
+    ok(lostBasis(r, { chat: [] }) === null, 'current 已经不是那次移到的段：不判断');
+});
+
+T('H-11', '分支聊天：原聊天有航线时多一个「从原聊天带过来」，复制 stages 和 current、moves 清空；读不到就不显示', async () => {
+    const main = await setup('main');
+    seedRoute({ current: 's3', moves: [{ to: 's3', floor: 10, sig: 'abc', by: 'author', at: 1 }], askNo: { floor: 3 } });
+    await H().store.flush();
+    await saved(main, f => f.route?.stages?.length === 5, '原聊天的航线存到服务端');
+    const br = 'branch-' + Date.now();
+    mock.chat.meta = { main_chat: main };
+    await mock.switchChat(br);
+    await until(() => H().store.chatId === br && H().store.status.ready, '分支就绪');
+    await openApp('route');
+    await until(() => $('[data-action="route:from-main"]'), '出现「从原聊天带过来」');
+    ok(text($('[data-action="route:from-main"]')) === '从原聊天带过来' && $('[data-action="route:plan"]'), '和「和顾问排一条航线」并排');
+    click($('[data-action="route:from-main"]')); await sleep(40);
+    const R = doc().route;
+    ok(R.stages.map(s => s.id).join() === 's1,s2,s3,s4,s5' && R.current === 's3' && R.moves.length === 0 && R.askNo === null && R.ask === null && R.draft === null && R.updatedAt > 0, '复制了 stages 和 current，moves 清空');
+    ok(text($('.pd-stage.current .pd-stage-title')).includes('雨夜的酒馆') && !$('[data-action="route:from-main"]'), '界面显示带过来的航线');
+    ok(JSON.parse(mock.server.files.get(fileNameFor(main))).route.moves.length === 1, '原聊天的文件没有被改');
+    // 原聊天没有航线 / 文件不存在：不显示
+    const br2 = 'branch2-' + Date.now();
+    mock.chat.meta = { main_chat: 'no-such-chat-' + Date.now() };
+    await mock.switchChat(br2);
+    await until(() => H().store.chatId === br2 && H().store.status.ready, '分支 2 就绪');
+    await openApp('route'); await sleep(200); H().shell.api.render(); await sleep(30);
+    ok($('.pd-route-empty') && !$('[data-action="route:from-main"]'), '读不到原聊天：不显示');
+    // 不是分支：不显示
+    mock.chat.meta = {};
+    await mock.switchChat('plain-' + Date.now());
+    await until(() => H().store.status.ready, '普通聊天就绪');
+    await openApp('route'); await sleep(200); H().shell.api.render(); await sleep(30);
+    ok(!$('[data-action="route:from-main"]'), '不是分支：不显示');
+});
+
+T('H-12', '聊天：指令多一句 route 代码块；有「现在」时附当前段＋下一段；```route 画成草稿卡，钉成航线进航线 app 的草稿预览；解析不出照普通代码块', async () => {
+    ok(INSTRUCTION_TEMPLATE.includes('作者请你排航线、重排航线时，把航线放进一个语言标记为 route 的代码块'), '模板里有那一句');
+    await setup(); seedRoute({ current: 's2' });
+    const F = '```';
+    mock.gen.reply = () => `可以这样排：\n\n${F}route\n## 雨夜的酒馆\n时间：三天后\n结果：误会说开\n\n## 春天之前\n时间：一个月后\n结果：雨季结束\n${F}\n\n这句可以直接用：\n\n${F}\n雨还没停。\n${F}\n\n${F}route\n这里写坏了，一段也没有\n${F}`;
+    await newTopic();
+    await sendText('从现在这段起帮我重排航线');
+    const call = mock.gen.calls.at(-1);
+    const brief = routeBrief(doc().route, doc().notes);
+    ok(call.includes(ROUTE_SEGMENT_CHAT.replace('{{brief}}', brief.text)) && call.indexOf('【航线】') < call.indexOf('林夏: 从现在这段起'), '附了当前段＋下一段，在对话之前');
+    ok(!call.includes('所在段') && !call.includes('〔仍在'), '聊天里不要求标签和所在段');
+    ok(call === buildInstruction({ history: [], message: '从现在这段起帮我重排航线', user: '林夏', char: '沈砚', brief }), '与 buildInstruction 一致');
+    const cards = $$('.pd-route-card');
+    ok(cards.length === 1 && $$('.pd-route-card li').length === 2 && text(cards[0]).includes('雨夜的酒馆') && text(cards[0]).includes('三天后') && text(cards[0]).includes('钉成航线'), '草稿卡：各段标题和时间 + 钉成航线');
+    ok($$('.pd-msg.bot .pd-code').length === 2 && text($$('.pd-msg.bot .pd-code')[1]).includes('这里写坏了'), '解析不出的 route 块照普通代码块显示');
+    await withClipboard(async got => {
+        click($('.pd-msg.bot [data-action="chat:copy-code"][data-block="1"]'));
+        await until(() => got.length === 1, '复制');
+        ok(got[0] === '雨还没停。', '普通代码块的序号没乱');
+    });
+    click($('[data-action="chat:route-draft"]')); await sleep(60);
+    ok($('.pd-route-draftbar') && text($('.pd-route-draftbar')).includes('从聊天里带来的草稿'), '进了航线 app 的草稿预览');
+    const d = doc().route.draft;
+    ok(d.from === 'chat' && d.keepUntil === 's2' && d.stages.length === 2, '草稿 from chat，保留「现在」之前的段');
+    click($('[data-action="route:pin"]')); await sleep(40);
+    ok(doc().route.stages.map(s => s.title).join('|') === '初到小镇|雨夜的酒馆|春天之前' && doc().route.current === doc().route.stages[1].id, '钉住：s1 + 草稿两段');
+    click($('[data-action="back"]')); await sleep(60);
+    ok($('.pd-composer-input'), '返回回到聊天');
+});
+
+T('H-13', '版式：航线（空 / 有航线 / 草稿 / 提示条）、下一步（有航线）无溢出、无 emoji、无渐变、无文字投影；只用变量色', async () => {
+    await window.__scenes.seed('h');
+    const emoji = /\p{Extended_Pictographic}/u;
+    for (const scene of ['desktop', 'route-empty', 'route', 'route-draft', 'route-ask', 'next-route']) {
+        await window.__scenes.show(scene);
+        const pr = $('.pd-phone').getBoundingClientRect();
+        const all = $$('.pd-phone *');
+        const offenders = all.filter(el => {
+            const r = el.getBoundingClientRect();
+            if (!r.width || !r.height) return false;
+            if (el.closest('.pd-menu:not(.open)') || el.closest('.pd-grid-bg')) return false;
+            return r.right > pr.right + 1 || r.left < pr.left - 1;
+        });
+        ok(!offenders.length, `${scene}：没有元素伸出机身（${offenders.slice(0, 3).map(e => e.className || e.tagName).join(', ')}）`);
+        const overflow = all.filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible' && el.children.length === 0 && el.clientWidth > 0 && !el.closest('.pd-grid-bg'));
+        ok(!overflow.length, `${scene}：文字没有横向溢出（${overflow.slice(0, 3).map(e => e.className || e.tagName).join(', ')}）`);
+        ok(!emoji.test(sh().textContent), `${scene}：没有 emoji`);
+        ok(all.every(el => { const cs = getComputedStyle(el); return !cs.backgroundImage.includes('gradient') && cs.textShadow === 'none'; }), `${scene}：没有渐变、没有文字投影`);
+    }
+    await window.__scenes.show('route');
+    ok($('.pd-stage.current') && $('.pd-stage.next') && $$('.pd-stage.later').length === 2 && $('.pd-stage-note'), '有航线：现在、下一段、后面两段、便签条');
+    await window.__scenes.show('next-route');
+    ok($('.pd-next-strip') && $('.pd-next-routeline') && $$('.pd-next-tag').length === 4, '下一步：细条、小卡、四个标签');
+    const css = await (await fetch(new URL('../apps/route/skin.css', import.meta.url).href)).text() + await (await fetch(new URL('../apps/next/skin.css', import.meta.url).href)).text();
+    ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), '两个皮肤里没有写死的色值');
+});
+
+T('H-14', '便签钉到段：「⋯」里「在这段加便签」→ 段里小输入框 → 新便签 stage = 这段、来源「航线」；便签 app 显示「钉在第 N 段 标题」，编辑时可改；段删了当没钉；别处钉过来的不带 stage', async () => {
+    await setup(); seedRoute({ current: 's2' });
+    await openApp('route');
+    await stageMenu('s4', 'add-note');
+    ok(stageEl('s4').querySelector('.pd-stage-noteinput') && stageEl('s4').querySelector('[data-action="route:note-cancel"]'), '后面折着的段也展开了，有输入框和保存 / 取消');
+    click($('[data-action="route:note-cancel"]')); await sleep(30);
+    ok(!$('.pd-stage-noteinput') && doc().notes.length === 0, '取消：输入框收起，没有新便签');
+    await stageMenu('s4', 'add-note');
+    click($('[data-action="route:note-save"]')); await sleep(30);
+    ok(text($('.pd-toast')).includes('先写点什么') && doc().notes.length === 0, '空的不能保存');
+    typeInto($('.pd-stage-noteinput'), '停电那晚让蜡烛先灭');
+    click($('[data-action="route:note-save"]')); await sleep(40);
+    const n = doc().notes[0];
+    ok(doc().notes.length === 1 && n.text === '停电那晚让蜡烛先灭' && n.stage === 's4' && n.source === 'route', `新便签：stage = s4，来源 route（${JSON.stringify(n)}）`);
+    ok(!$('.pd-stage-noteinput') && text(stageEl('s4').querySelector('.pd-stage-note')) === '停电那晚让蜡烛先灭', '输入框收起，便签条出现在这一段');
+    // 便签 app
+    await openApp('notes');
+    ok(text($('.pd-note-meta')).startsWith('航线 · ') && text($('.pd-note-meta')).includes('钉在第 4 段 停电的那一晚'), `meta：来源「航线」+ 钉在第 4 段（${text($('.pd-note-meta'))}）`);
+    click($('[data-action="notes:edit"]')); await sleep(30);
+    const sel = $('.pd-note-stage-select');
+    ok(sel && sel.tagName === 'SELECT' && sel.value === 's4' && sel.options.length === 6 && sel.options[0].textContent === '不钉在段上' && sel.options[2].textContent === '第 2 段 屋檐下的钥匙', '编辑态有原生下拉框，选中第 4 段');
+    sel.value = 's2';
+    click($('[data-action="notes:edit-save"]')); await sleep(30);
+    ok(doc().notes[0].stage === 's2' && text($('.pd-note-meta')).includes('钉在第 2 段 屋檐下的钥匙'), '改钉到第 2 段');
+    click($('[data-action="notes:edit"]')); await sleep(30);
+    $('.pd-note-stage-select').value = '';
+    click($('[data-action="notes:edit-save"]')); await sleep(30);
+    ok(!('stage' in doc().notes[0]) && !text($('.pd-note-meta')).includes('钉在'), '选「不钉在段上」：stage 去掉');
+    // 段删了：当没钉
+    H().store.mutate(d => { d.notes[0].stage = 's5'; d.route.stages = d.route.stages.filter(s => s.id !== 's5'); });
+    H().shell.api.render(); await sleep(30);
+    ok(!text($('.pd-note-meta')).includes('钉在'), '段已删除：meta 不显示');
+    click($('[data-action="notes:edit"]')); await sleep(30);
+    ok($('.pd-note-stage-select').value === '', '下拉框里是「不钉在段上」');
+    click($('[data-action="notes:edit-cancel"]')); await sleep(30);
+    // 没有航线：没有下拉框，保存不动 stage
+    H().store.mutate(d => { d.route = emptyRoute(); });
+    H().shell.api.render(); await sleep(30);
+    click($('[data-action="notes:edit"]')); await sleep(30);
+    ok(!$('.pd-note-stage-select'), '没有航线：编辑态没有下拉框');
+    click($('[data-action="notes:edit-save"]')); await sleep(30);
+    ok(doc().notes[0].stage === 's5', '没有下拉框时保存不动 stage');
+    // 别处钉过来的不带 stage
+    seedRoute({ current: 's2' });
+    mock.gen.reply = () => '这句可以直接用：\n\n```\n雨还没停。\n```';
+    await newTopic(); await sendText('给一句');
+    click($('.pd-msg.bot [data-action="chat:pin-code"]')); await sleep(30);
+    click($('.pd-msg.bot [data-action="chat:pin"]')); await sleep(30);
+    ok(doc().notes.length === 3 && doc().notes.slice(0, 2).every(x => !('stage' in x) && x.source === 'chat'), '聊天里钉过来的两条都不带 stage');
+    // 手写的也不带
+    await openApp('notes');
+    typeInto($('.pd-note-input'), '手写一条'); click($('[data-action="notes:add"]')); await sleep(30);
+    ok(doc().notes[0].text === '手写一条' && !('stage' in doc().notes[0]), '手写的不带 stage');
+});
+
+T('H-15', '「先逛着」折起来的那一行可以点开，恢复成小卡', async () => {
+    await setup(); seedRoute({ current: 's2' });
+    mock.gen.reply = () => '航线：在主线上，正在推进还钥匙。\n\n### 一条〔仍在第 2 段〕\n**时间跨度**：接着当前场景\n\n所在段：2';
+    await nextAsk('');
+    click($('[data-action="next:hold"]')); await sleep(30);
+    ok($('.pd-next-routeline.folded') && doc().next.rounds[0].routeFold === true, '先折起来');
+    ok($('.pd-next-routeline.folded').tagName === 'BUTTON' && $('.pd-next-routeline.folded').dataset.action === 'next:unhold', '折起来的那一行可以点');
+    click($('.pd-next-routeline.folded')); await sleep(30);
+    ok(!$('.pd-next-routeline.folded') && $('.pd-next-routeline.main') && $('[data-action="next:hold"]') && !doc().next.rounds[0].routeFold, '点开：恢复成小卡，routeFold 取消');
+});
+
+T('H-16', '航线空状态：「和顾问排一条航线」下面有描边的「手动加一段」，走编辑表单', async () => {
+    await setup();
+    await openApp('route');
+    const btns = $$('.pd-route-empty .pd-btn');
+    ok(btns.length === 2 && text(btns[0]) === '和顾问排一条航线' && text(btns[1]) === '手动加一段' && btns[1].classList.contains('line'), '两个按钮，第二个是描边的「手动加一段」');
+    click(btns[1]); await until(() => $('.pd-route-form'), '编辑页');
+    ok(text($('.pd-header-title')) === '加一段', '编辑表单：加一段');
+    typeInto($('[data-field="title"]'), '初到小镇'); typeInto($('[data-field="result"]'), '林夏在小镇住下');
+    click($('[data-action="route:save"]')); await sleep(40);
+    const R = doc().route;
+    ok(R.stages.length === 1 && R.stages[0].title === '初到小镇' && R.current === null && R.updatedAt > 0 && mock.gen.calls.length === 0, '加了第一段，没有「现在」，没调模型');
+    ok($$('.pd-stage').length === 1 && text($$('.pd-route-foot .pd-btn')[0]) === '和顾问重排', '回到航线，显示这一段');
 });
 
 // ── 运行 ──
@@ -1192,6 +1811,34 @@ window.__scenes = {
         if (scene === 'theater-compose') { api.nav.reset(); api.nav.pushMany([{ app: 'theater', type: 'list' }, { app: 'theater', type: 'compose' }]); }
         if (scene === 'theater-read') { api.nav.reset(); api.nav.pushMany([{ app: 'theater', type: 'list' }, { app: 'theater', type: 'read', itemId: 'th1' }]); }
         if (scene === 'next') { api.nav.reset(); api.nav.push({ app: 'next', type: 'main' }); }
+        // 航线的几个场景：每个场景先把航线摆成要拍的样子（虚构内容）
+        if (scene.startsWith('route') || scene === 'next-route') {
+            const base = { ...emptyRoute(), stages: RS(), current: 's2', updatedAt: Date.now() - 60000, moves: [] };
+            H().store.mutate(d => {
+                if (!d.notes.some(n => n.id === 'route-note')) d.notes.unshift({ id: 'route-note', text: '到这里让他发现那封信', done: false, createdAt: Date.now(), updatedAt: Date.now(), source: 'manual', stage: 's2' });
+                if (scene === 'route-empty') d.route = emptyRoute();
+                else if (scene === 'route-draft') d.route = { ...base, draft: { stages: [
+                    { id: 'dr1', title: '雨夜之后', time: '三天后', result: '误会说开，两人重新坐回同一张桌子', scene: '酒馆重新开张、后门的锁换了新的', motto: '雨停了，伞还在门边。', why: '' },
+                    { id: 'dr2', title: '转播之夜', time: '约两周后', result: '所有人都聚到酒馆里', scene: '老电视修好了', motto: '', why: '' },
+                    { id: 'dr3', title: '春天之前', time: '一个月后', result: '小镇的雨季结束', scene: '', motto: '', why: '' },
+                ], from: 'route', base: base.updatedAt, keepUntil: 's2', at: Date.now() } };
+                else if (scene === 'route-ask') d.route = { ...base, ask: { to: 's3', floor: 12, sig: '', at: Date.now() } };
+                else d.route = base;
+                if (scene === 'next-route' && !d.next.rounds.some(r => r.id === 'nx-route')) {
+                    const F = '```';
+                    const w = (title, tag, span, why, code) => `### ${title}〔${tag}〕\n**时间跨度**：${span}\n${why}\n\n${F}\n${code}\n${F}`;
+                    const text = ['航线：支线展开中：最近几楼都在写小镇集市；第 2 段的『还钥匙』还留着，想回主线时随时能接。',
+                        w('雨停前把钥匙还回去', '仍在第 2 段', '接着当前场景', '把集市的戏收住，回到第 2 段的主线。', '林夏低头翻了翻口袋，才发现钥匙还在。雨停前，她得把钥匙还回去。'),
+                        w('当天夜里，他一个人回到酒馆', '仍在第 2 段', '当天夜里', '如果想往下一段走，可以从后门的锁开始。', '收工之后，沈砚没有回家。他在柜台前坐了很久，直到听见后门的锁轻轻响了一下。'),
+                        w('先跳过三天', '进入第 3 段', '三天后', '如果想往下一段走，可以直接跳到暴雨那一夜。', '三天后的夜里，雨下得比哪一次都大。'),
+                        w('一个月后，转播之夜', '进入第 3 段', '一个月后', '把全部同伴聚到一起。', '一个月后，酒馆的老电视终于修好了。'),
+                        '所在段：2'].join('\n\n');
+                    d.next.rounds.unshift({ id: 'nx-route', hint: '想往悬疑走一点', text, floor: 12, routed: true, createdAt: Date.now(), updatedAt: Date.now() });
+                }
+            });
+            api.nav.reset();
+            api.nav.push(scene === 'next-route' ? { app: 'next', type: 'main' } : { app: 'route', type: 'main' });
+        }
         await sleep(300);
     },
     measure() {
@@ -1201,9 +1848,9 @@ window.__scenes = {
         const out = { viewport: [window.innerWidth, window.innerHeight], phone: $('.pd-phone').getBoundingClientRect().width };
         const q = (k, sel) => { const el = $(sel); if (el) out[k] = Math.round(inner(el)); };
         q('desktopBody', '.pd-desk-body'); q('topicsBody', '.pd-topics'); q('chatBody', '.pd-msgs'); q('notesBody', '.pd-note-scroll');
-        q('theaterBody', '.pd-th-scroll'); q('composeBody', '.pd-compose'); q('readBody', '.pd-read'); q('nextBody', '.pd-next-result');
+        q('theaterBody', '.pd-th-scroll'); q('composeBody', '.pd-compose'); q('readBody', '.pd-read'); q('nextBody', '.pd-next-result'); q('routeBody', '.pd-route-scroll');
         out.phoneHeightRatio = +($('.pd-phone').getBoundingClientRect().height / window.innerHeight).toFixed(3);
-        out.ratio = Object.fromEntries(['desktopBody', 'topicsBody', 'chatBody', 'notesBody', 'theaterBody', 'composeBody', 'readBody', 'nextBody'].filter(k => out[k]).map(k => [k, +(out[k] / w).toFixed(3)]));
+        out.ratio = Object.fromEntries(['desktopBody', 'topicsBody', 'chatBody', 'notesBody', 'theaterBody', 'composeBody', 'readBody', 'nextBody', 'routeBody'].filter(k => out[k]).map(k => [k, +(out[k] / w).toFixed(3)]));
         return out;
     },
 };

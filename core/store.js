@@ -36,8 +36,48 @@ export function makeId() { return `${Date.now().toString(36)}-${Math.random().to
 export function emptyData(chatId) {
     return {
         version: FILE_VERSION, chatId, savedAt: 0, chat: { topics: [] }, notes: [],
-        theater: [], next: { rounds: [] }, drafts: { theater: '', next: '' }, tomb: {},
+        theater: [], next: { rounds: [] }, drafts: { theater: '', next: '' }, route: emptyRoute(), tomb: {},
     };
+}
+
+/** 航线的游标移动记录（moves）最多留几条。 */
+export const MAX_ROUTE_MOVES = 20;
+
+/**
+ * 航线：一个聊天一份。stages 是有序的段，current 是「现在」指向的段 id。
+ * updatedAt 只在正式航线（段、现在、移动记录）改动时更新；草稿、提示条（ask / askNo）不动它，
+ * 这样「出草稿之后正式航线有没有被改过」（draft.base）才比得出来。
+ */
+export function emptyRoute() {
+    return { stages: [], current: null, moves: [], ask: null, askNo: null, draft: null, updatedAt: 0 };
+}
+
+const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const numOrNull = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
+function normalizeStages(list) {
+    return Array.isArray(list)
+        ? list.filter(s => s && typeof s === 'object' && s.id).map(s => ({
+            id: String(s.id), time: str(s.time), title: str(s.title), result: str(s.result),
+            scene: str(s.scene), motto: str(s.motto), why: str(s.why),
+        }))
+        : [];
+}
+export function normalizeRoute(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const out = emptyRoute();
+    out.stages = normalizeStages(r.stages);
+    out.current = out.stages.some(s => s.id === r.current) ? r.current : null;
+    out.moves = (Array.isArray(r.moves) ? r.moves.filter(m => m && typeof m === 'object') : [])
+        .map(m => ({ to: m.to ?? null, floor: numOrNull(m.floor), sig: str(m.sig), by: m.by === 'confirm' ? 'confirm' : 'author', at: Number(m.at) || 0 }))
+        .slice(-MAX_ROUTE_MOVES);
+    out.ask = r.ask && typeof r.ask === 'object' && r.ask.to ? { to: String(r.ask.to), floor: numOrNull(r.ask.floor), sig: str(r.ask.sig), at: Number(r.ask.at) || 0 } : null;
+    out.askNo = r.askNo && typeof r.askNo === 'object' && numOrNull(r.askNo.floor) != null ? { floor: Number(r.askNo.floor) } : null;
+    const dStages = normalizeStages(r.draft?.stages);
+    out.draft = r.draft && typeof r.draft === 'object' && dStages.length
+        ? { stages: dStages, from: r.draft.from === 'chat' ? 'chat' : 'route', base: Number(r.draft.base) || 0, keepUntil: r.draft.keepUntil ?? null, at: Number(r.draft.at) || 0 }
+        : null;
+    out.updatedAt = Number(r.updatedAt) || 0;
+    return out;
 }
 
 /** 读进来的数据补齐缺字段，别让旧文件或手改过的文件把界面搞崩。 */
@@ -55,6 +95,7 @@ export function normalizeData(raw, chatId) {
         theater: typeof d.drafts?.theater === 'string' ? d.drafts.theater : '',
         next: typeof d.drafts?.next === 'string' ? d.drafts.next : '',
     };
+    out.route = normalizeRoute(d.route); // 旧文件没有 route：补成空航线
     out.tomb = d.tomb && typeof d.tomb === 'object' ? d.tomb : {};
     return out;
 }
@@ -111,6 +152,8 @@ export function mergeData(remote, local) {
         chat: { topics }, notes, theater,
         next: { rounds },
         drafts: { theater: '', next: '', ...(remote.drafts || {}), ...(local.drafts || {}) }, // 草稿取本地那份
+        // 航线整体按 updatedAt 取较新的一份，不逐段合并；一样新时取本地那份
+        route: (Number(remote.route?.updatedAt) || 0) > (Number(local.route?.updatedAt) || 0) ? (remote.route || emptyRoute()) : (local.route || emptyRoute()),
         tomb,
     };
 }
@@ -354,6 +397,12 @@ export function createStore(env) {
             emit('status'); emit('data');
         },
         on(kind, cb) { listeners[kind].add(cb); return () => listeners[kind].delete(cb); },
+        /** 只读另一个聊天的文件（分支聊天「从原聊天带过来」用），不切换、不写。读不到（不存在、出错）返回 null。 */
+        async peek(chatId) {
+            if (!chatId) return null;
+            const srv = await readServer({ chatId, name: fileNameFor(chatId), url: null });
+            return srv.state === 'ok' ? srv.data : null;
+        },
         id: makeId,
     };
     return api;

@@ -17,6 +17,7 @@ export const ICON_UP = S('<path d="M6 14l6-6 6 6"/>');
 export const ICON_DOWN = S('<path d="M6 10l6 6 6-6"/>');
 export const ICON_CHEVRON = S('<path d="M9 5l7 7-7 7"/>');
 export const ICON_ALERT = S('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.1"/>');
+export const ICON_COMPASS = S('<circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z"/>');
 
 // 状态栏：信号、Wi-Fi、电池。纯装饰。
 export const ICON_SIGNAL = '<svg viewBox="0 0 20 14" fill="currentColor" aria-hidden="true"><rect x="0" y="9" width="3.4" height="5" rx="1"/><rect x="5.5" y="6" width="3.4" height="8" rx="1"/><rect x="11" y="3" width="3.4" height="11" rx="1"/><rect x="16.5" y="0" width="3.4" height="14" rx="1"/></svg>';
@@ -35,3 +36,5 @@ export const ICON_APP_CHAT = A('<path class="fg" d="M32 13c-12.4 0-22 7.6-22 17.
 export const ICON_APP_THEATER = A('<path class="fg" d="M7 15.500c8.500-2.300 16.500-1.300 23 2.800v31c-6.500-4-14.500-5-23-2.800z"/><path class="fg" d="M57 15.500c-8.500-2.300-16.500-1.300-23 2.800v31c6.500-4 14.500-5 23-2.800z"/><path class="bg" d="M45.500 23.500l2.100 4.400 4.800.6-3.500 3.300.9 4.800-4.300-2.400-4.300 2.400.9-4.800-3.500-3.300 4.800-.6z"/>');
 export const ICON_APP_NEXT = A('<rect class="fg" x="29" y="10" width="6" height="46" rx="2"/><rect class="fg" x="21" y="52" width="22" height="5" rx="2.500"/><path class="fg" d="M12 17h30l8 7.500-8 7.500H12z"/>');
 export const ICON_APP_NOTES = A('<rect class="fg" x="13" y="16" width="38" height="40" rx="4"/><rect class="bg" x="20" y="32" width="24" height="3.200" rx="1.600"/><rect class="bg" x="20" y="40" width="24" height="3.200" rx="1.600"/><rect class="bg" x="20" y="48" width="14" height="3.200" rx="1.600"/><circle class="accent" cx="42" cy="15" r="7.500"/><path class="accent" d="M38.500 19.500h7L42 31z"/>');
+// 航线：罗盘。白色表盘，指针一半镂空成底色、一半用强调色。
+export const ICON_APP_ROUTE = A('<circle class="fg" cx="32" cy="32" r="22"/><path class="bg" d="M27.800 27.800L45 19 36.200 36.200z"/><path class="accent" d="M27.800 27.800L19 45 36.200 36.200z"/><circle class="fg" cx="32" cy="32" r="2.800"/>');

@@ -17,11 +17,12 @@ function tokenize(text) {
     while (i < lines.length) {
         const line = lines[i];
         if (FENCE.test(line)) {
+            const lang = (/^\s{0,3}```\s*([\w-]*)/.exec(line)?.[1] || '').toLowerCase();
             const buf = [];
             i++;
             while (i < lines.length && !FENCE.test(lines[i])) buf.push(lines[i++]);
             if (i < lines.length) i++; // 吃掉收尾围栏；没有收尾（模型被截断）就当作到文末
-            blocks.push({ type: 'code', text: buf.join('\n') });
+            blocks.push({ type: 'code', lang, text: buf.join('\n') });
             continue;
         }
         if (!line.trim()) { i++; continue; }
@@ -85,10 +86,11 @@ function inline(raw) {
 
 /**
  * @param {string} text
- * @param {{prefix?:string, ref?:string}} [opt] prefix 是代码块按钮的动作前缀（"chat" → data-action="chat:copy-code"），
- *   ref 写进按钮的 data-ref，宿主据此找回这条消息。
+ * @param {{prefix?:string, ref?:string, codeBlock?:(code:{lang:string,text:string}, index:number)=>string|null}} [opt]
+ *   prefix 是代码块按钮的动作前缀（"chat" → data-action="chat:copy-code"），ref 写进按钮的 data-ref，宿主据此找回这条消息。
+ *   codeBlock 让宿主把某些代码块画成别的样子（聊天里的 ```route 画成航线草稿卡）；返回 null 就照普通代码块画。序号照常计数。
  */
-export function renderMarkdown(text, { prefix = '', ref = '' } = {}) {
+export function renderMarkdown(text, { prefix = '', ref = '', codeBlock = null } = {}) {
     const act = name => `data-action="${prefix ? prefix + ':' : ''}${name}"`;
     let codeIdx = 0;
     const out = tokenize(text).map(b => {
@@ -104,7 +106,10 @@ export function renderMarkdown(text, { prefix = '', ref = '' } = {}) {
                 return `<div class="pd-md-tablewrap"><table class="pd-md-table"><thead>${row(b.head, 'th')}</thead><tbody>${b.rows.map(r => row(r, 'td')).join('')}</tbody></table></div>`;
             }
             case 'code': {
-                const attrs = `data-ref="${escapeHtml(ref)}" data-block="${codeIdx++}"`;
+                const idx = codeIdx++;
+                const custom = codeBlock ? codeBlock({ lang: b.lang, text: b.text }, idx) : null;
+                if (custom != null) return custom;
+                const attrs = `data-ref="${escapeHtml(ref)}" data-block="${idx}"`;
                 return `<div class="pd-code">`
                     + `<button type="button" class="pd-code-copy" ${act('copy-code')} ${attrs} title="复制" aria-label="复制代码">${ICON_COPY}</button>`
                     + `<pre><code>${escapeHtml(b.text)}</code></pre>`
@@ -150,3 +155,6 @@ export async function copyText(text) {
     } catch { /* 权限或非安全上下文：落到下面的退路 */ }
     return legacyCopy(t);
 }
+
+/** 只渲染一行内的粗体、斜体、行内代码（先转义）。下一步里的「航线：」小卡用。 */
+export { inline as renderInline };

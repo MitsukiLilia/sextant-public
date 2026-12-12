@@ -1,0 +1,98 @@
+/* 航线的皮肤。色值全部走 shell.css 里的变量；浅水色由 --pd-aqua 和 --pd-card 混出来，不另写色值。 */
+.pd-root { --pd-aqua-soft: color-mix(in srgb, var(--pd-aqua) 34%, var(--pd-card)); }
+
+.pd-btn.line { background: transparent; border: 1.5px solid var(--pd-lilac); font-weight: 500; }
+.pd-btn.line:active { background: var(--pd-lilac-soft); }
+
+.pd-route-scroll { flex: 1; min-height: 0; background: var(--pd-surface); padding: 12px 12px 24px; display: flex; flex-direction: column; gap: 12px; }
+.pd-route-empty { max-width: 360px; }
+.pd-route-thinking { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 14px; background: var(--pd-lilac-soft); color: var(--pd-ink); font-size: 14px; }
+
+/* 顶部提示条（航线 app 和下一步共用）、草稿条 */
+.pd-route-banner, .pd-route-draftbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 12px; border-radius: 14px; background: var(--pd-aqua-soft); color: var(--pd-ink-strong); font-size: 14.5px; line-height: 1.55; }
+.pd-route-banner > svg { width: 26px; height: 26px; flex-shrink: 0; color: var(--pd-ink); }
+.pd-route-banner-text { flex: 1 1 180px; min-width: 0; word-break: break-word; overflow-wrap: anywhere; }
+.pd-route-banner-btns { display: flex; gap: 8px; margin-left: auto; }
+.pd-route-banner .pd-btn, .pd-route-draftbar .pd-btn { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.pd-route-draftbar { background: var(--pd-lilac-soft); }
+.pd-route-draftbar.warn { background: var(--pd-warn-soft); color: var(--pd-warn); }
+
+/* 竖向航线：左边一条虚线和圆点，右边每段一张卡 */
+.pd-route-list { list-style: none; display: flex; flex-direction: column; }
+.pd-stage { display: flex; gap: 8px; position: relative; padding-bottom: 12px; }
+.pd-stage:last-child { padding-bottom: 0; }
+.pd-stage-rail { flex: 0 0 26px; position: relative; display: flex; justify-content: center; }
+.pd-stage-rail::before { content: ""; position: absolute; left: 50%; top: 0; bottom: -12px; border-left: 1.5px dashed var(--pd-lilac-line); }
+.pd-stage:first-child .pd-stage-rail::before { top: 22px; }
+.pd-stage:last-child .pd-stage-rail::before { bottom: auto; height: 22px; }
+.pd-stage:only-child .pd-stage-rail::before { display: none; }
+.pd-stage-dot { position: relative; margin-top: 15px; width: 12px; height: 12px; border-radius: 50%; background: var(--pd-lilac-line); }
+.pd-stage.current .pd-stage-dot { margin-top: 13px; width: 18px; height: 18px; background: var(--pd-lilac); border: 3px solid var(--pd-lilac-soft); box-sizing: content-box; margin-left: -3px; margin-right: -3px; }
+.pd-stage.next .pd-stage-dot { margin-top: 13px; width: 16px; height: 16px; background: var(--pd-card); border: 3px solid var(--pd-aqua); box-sizing: border-box; }
+
+.pd-stage-card { flex: 1; min-width: 0; position: relative; border: 1px solid var(--pd-lilac-line); border-radius: 14px; background: var(--pd-card); }
+.pd-stage.walked .pd-stage-card { border-color: transparent; background: transparent; }
+.pd-stage.walked .pd-stage-title, .pd-stage.walked .pd-stage-time, .pd-stage.walked .pd-stage-body { opacity: .6; }
+.pd-stage.current .pd-stage-card { border-color: var(--pd-lilac); }
+
+.pd-stage-top { display: flex; align-items: flex-start; gap: 4px; padding-right: 2px; }
+.pd-stage-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 12px 6px 10px 14px; border-radius: 14px; }
+.pd-stage-head:active { background: var(--pd-lilac-soft); }
+.pd-stage-title { font-size: 16.5px; font-weight: 700; line-height: 1.45; color: var(--pd-ink-strong); word-break: break-word; overflow-wrap: anywhere; }
+.pd-stage.later:not(.open) .pd-stage-title { font-size: 15.5px; font-weight: 600; color: var(--pd-ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-stage-no { margin-right: .6em; }
+.pd-stage-time { font-size: 13.5px; color: var(--pd-ink-soft); }
+.pd-stage-chip { flex-shrink: 0; margin-top: 12px; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--pd-ink-strong); white-space: nowrap; }
+.pd-stage-chip.now { background: var(--pd-lilac); }
+.pd-stage-chip.next { background: var(--pd-aqua-soft); }
+.pd-stage-fold { flex-shrink: 0; width: 28px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--pd-ink-soft); }
+.pd-stage-fold svg { width: 18px; height: 18px; }
+.pd-stage-more { width: 36px; height: 44px; margin-top: 0; color: var(--pd-ink-soft); }
+.pd-stage-more svg { width: 20px; height: 20px; }
+.pd-stage-card .pd-menu { top: 42px; right: 2px; margin-top: 0; }
+.pd-menu button[disabled] { opacity: .4; pointer-events: none; }
+
+.pd-stage-body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+.pd-stage-rows { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--pd-lilac-line); }
+.pd-stage-row { font-size: 15px; line-height: 1.65; color: var(--pd-ink-strong); white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+.pd-stage-row b { font-weight: 700; }
+.pd-stage-motto { padding-top: 10px; border-top: 1px solid var(--pd-lilac-line); font-size: 15px; line-height: 1.65; font-style: italic; color: var(--pd-ink); white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+
+/* 钉在这一段的便签：小便签条，点开去便签 app */
+.pd-stage-notes { display: flex; flex-direction: column; gap: 14px; padding: 8px 0 2px; }
+.pd-stage-note { position: relative; display: block; width: calc(100% - 24px); margin: 0 auto; padding: 18px 14px 12px; border-radius: 4px; background: var(--pd-card); border: 1px solid var(--pd-lilac-line); box-shadow: 0 2px 6px var(--pd-shadow); text-align: center; }
+.pd-stage-note:active { background: var(--pd-lilac-soft); }
+.pd-stage-note-clip { position: absolute; top: -12px; left: 50%; width: 26px; transform: translateX(-50%); }
+.pd-stage-note-clip svg { width: 100%; height: auto; display: block; }
+.pd-stage-note-text { font-size: 15px; line-height: 1.55; color: var(--pd-ink-strong); white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+
+.pd-stage-why-btn { align-self: flex-start; display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 8px 0 4px; margin-left: -4px; border-radius: 10px; font-size: 13.5px; color: var(--pd-ink-soft); }
+.pd-stage-why-btn svg { width: 16px; height: 16px; }
+.pd-stage-why-btn:active { background: var(--pd-lilac-soft); }
+.pd-stage-why { font-size: 14px; line-height: 1.65; color: var(--pd-ink); white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 10px; background: var(--pd-surface); }
+
+/* 底部两个按钮 */
+.pd-route-foot { flex-shrink: 0; display: flex; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--pd-surface); border-top: 1px solid var(--pd-lilac-line); }
+.pd-route-foot .pd-btn { flex: 1; min-width: 0; min-height: 46px; padding: 0 10px; }
+
+/* 编辑一段 */
+.pd-route-form { flex: 1; min-height: 0; background: var(--pd-surface); padding: 14px 12px 24px; display: flex; flex-direction: column; gap: 12px; }
+.pd-route-field { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--pd-ink-soft); }
+.pd-route-field input, .pd-route-field textarea { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pd-lilac-line); background: var(--pd-card); font-size: 16px; line-height: 1.5; color: var(--pd-ink-strong); outline: none; resize: none; }
+.pd-route-field input:focus, .pd-route-field textarea:focus { border-color: var(--pd-lilac); }
+.pd-route-form-row { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* 聊天里的航线草稿卡 */
+.pd-route-card { background: var(--pd-surface); border: 1px solid var(--pd-lilac); border-radius: 12px; overflow: hidden; }
+.pd-route-card-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px 4px; font-size: 14px; color: var(--pd-ink-strong); }
+.pd-route-card-head svg { width: 18px; height: 18px; }
+.pd-md .pd-route-card-list { list-style: decimal; padding: 2px 12px 10px 2.2em; display: flex; flex-direction: column; gap: 4px; }
+.pd-route-card-list li { font-size: 14.5px; line-height: 1.5; }
+.pd-route-card-title { font-weight: 600; color: var(--pd-ink-strong); word-break: break-word; }
+.pd-route-card-time { margin-left: .6em; font-size: 12.5px; color: var(--pd-ink-soft); }
+.pd-route-card-foot { border-top: 1px solid var(--pd-lilac-line); display: flex; }
+
+/* 在这段加便签：段里的小输入框 */
+.pd-stage-noteform { display: flex; flex-direction: column; gap: 8px; }
+.pd-stage-noteinput { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pd-lilac-line); background: var(--pd-surface); font-size: 16px; line-height: 1.5; color: var(--pd-ink-strong); outline: none; resize: none; }
+.pd-stage-noteinput:focus { border-color: var(--pd-lilac); }

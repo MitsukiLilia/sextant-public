@@ -1,13 +1,16 @@
 // 下一步 app：作者暂时离开故事，请写手结合伏笔和主线给几条走法，并写明时间跨度。
 // 每次要一批（一批四条），最多留 5 批，可以前后翻。生成只走 core/generate.js 的 runQuiet；
-// 发给模型的只有下面这段指令（不带聊天 app 的讨论记录，不带便签，不带上一批的结果）。
+// 发给模型的只有下面这段指令（不带聊天 app 的讨论记录，不带上一批的结果）。
+// 有航线、而且标了「现在」时，指令里多一段「航线」（当前段＋下一段＋钉在这两段上的便签），见 ROUTE_SEGMENT。
 import { escapeHtml } from '../../core/escape.js';
-import { renderMarkdown } from '../../core/markdown.js';
+import { renderMarkdown, renderInline } from '../../core/markdown.js';
 import { shortDateTime, currentFloor } from '../../core/format.js';
 import { MAX_NEXT_ROUNDS } from '../../core/store.js';
 import { makeCodeActions } from '../shared/code-actions.js';
+import { routeBrief, floorSig, parseStageLine, shouldAsk, indexOfStage } from '../route/model.js';
+import { routeBannerHtml } from '../route/app.js';
 import { T } from '../../ui/strings.js';
-import { ICON_BACK, ICON_CHEVRON, ICON_REGEN, ICON_ALERT, ICON_APP_NEXT } from '../../ui/icons.js';
+import { ICON_BACK, ICON_CHEVRON, ICON_REGEN, ICON_ALERT, ICON_APP_NEXT, ICON_COMPASS } from '../../ui/icons.js';
 
 export const NEXT_SKIN_URL = new URL('./skin.css', import.meta.url).href;
 
@@ -32,12 +35,68 @@ export const INSTRUCTION_TEMPLATE = `【下一步】
 - 不续写正文，不输出思维链，也不输出状态栏、摘要、选项这类只属于正文的附属内容。说明部分用作者使用的语言，默认中文，保持简短。`;
 
 const HINT_SEGMENT = '作者这次想要的方向：\n{{hint}}\n\n';
+const ROUTE_ANCHOR = '请给出四条不同的走法';
 
-/** 单次正则替换：方向里恰好有 {{user}} 之类的花括号，也不会被二次替换。 */
-export function buildInstruction({ hint = '' } = {}) {
+// 有航线时插在「请给出四条不同的走法」之前，逐字使用。{{brief}} 是当前段＋下一段（见 route/model.js 的 routeBrief），
+// {{cur}} {{next}} 是两段的段号。现在这段是最后一段时，标签那一条换成 ROUTE_TAG_LAST。
+export const ROUTE_SEGMENT = `【航线】
+作者给这个故事排了一条航线，按「段」划分，一段是一个阶段（一段局面）。下面是现在这一段和下一段：
+
+{{brief}}
+
+这一次请对照航线来写：
+- 在四条走法之前，先单独写一行以「航线：」开头的话，说明现在的剧情和第 {{cur}} 段的关系。口吻像场记报备，不像查岗：在主线上，就说正在推进什么；在写支线，就写成「支线展开中：……；第 {{cur}} 段的『……』还留着，想回主线时随时能接」。不用「偏离」「还没发生」这类词。
+{{tag}}
+- 四条走法写完之后，最后单独一行写「所在段：N」，N 是你判断现在剧情所处的段号（可以等于 {{cur}}）。只有第 {{cur}} 段的「结果」已经达成，或者剧情已经明显处在另一段描述的局面里，才写别的段号；只是碰到了别的段的场景词、顺路经过，不算。拿不准就写 {{cur}}。
+
+`;
+export const ROUTE_TAG = '- 每条走法的标题行末尾加一个标签，写这条走完以后大概处在第几段：〔仍在第 {{cur}} 段〕或〔进入第 {{next}} 段〕。四条里至少一条进入下一段；但不要写「该推进了」，只说「如果想往下一段走，可以……」。';
+export const ROUTE_TAG_LAST = '- 每条走法的标题行末尾加一个标签〔仍在第 {{cur}} 段〕（第 {{cur}} 段是航线上的最后一段）。';
+
+/** 航线那一段（没有航线时是空串）。单次替换：段里、便签里的 {{user}} 之类原样保留。 */
+export function buildRouteSegment(brief) {
+    if (!brief) return '';
+    const map = { brief: brief.text, cur: String(brief.curNo), next: String(brief.nextNo ?? '') };
+    const seg = ROUTE_SEGMENT.replace('{{tag}}', brief.nextNo ? ROUTE_TAG : ROUTE_TAG_LAST);
+    return seg.replace(/\{\{(brief|cur|next)\}\}/g, (_, k) => map[k]);
+}
+
+/** 单次正则替换：方向里恰好有 {{user}} 之类的花括号，也不会被二次替换。没有航线时和 v2.1.0 一字不差。 */
+export function buildInstruction({ hint = '', brief = null } = {}) {
     const h = String(hint ?? '').trim();
     const tpl = h ? INSTRUCTION_TEMPLATE : INSTRUCTION_TEMPLATE.replace(HINT_SEGMENT, '');
-    return tpl.replace(/\{\{hint\}\}/g, () => h);
+    const at = tpl.indexOf(ROUTE_ANCHOR);
+    const fill = part => part.replace(/\{\{hint\}\}/g, () => h);
+    return fill(tpl.slice(0, at)) + buildRouteSegment(brief) + tpl.slice(at);
+}
+
+// ── 回复里和航线有关的三样：标题行末的〔……〕、「航线：」一行、「所在段：N」一行 ──
+
+const FENCE = /^\s{0,3}```/;
+const ROUTE_LINE = /^\s*(?:\*\*)?航线(?:\*\*)?\s*[:：]/;
+const STAGE_LINE = /^\s*(?:\*\*)?所在段\s*[:：]\s*\d+\s*(?:\*\*)?\s*$/;
+
+/**
+ * 从回复里拿出「航线：」那一行（代码块外的第一行），并去掉它和「所在段：N」行。
+ * @returns {{routeLine:string, body:string}}
+ */
+export function splitRouteReply(text) {
+    const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    let inFence = false, routeLine = '';
+    for (const line of lines) {
+        if (FENCE.test(line)) { inFence = !inFence; out.push(line); continue; }
+        if (!inFence && !routeLine && ROUTE_LINE.test(line)) { routeLine = line.trim().replace(/^\*\*(航线)\*\*/, '$1').replace(/^\*\*(.*)\*\*$/, '$1'); continue; }
+        if (!inFence && STAGE_LINE.test(line)) continue;
+        out.push(line);
+    }
+    return { routeLine, body: out.join('\n') };
+}
+
+/** 标题行末的〔……〕换成小标签：「仍在……」藤紫，其余（进入下一段、跨段）水色。 */
+export function tagHeadings(html) {
+    return html.replace(/<h(\d) class="pd-md-h">([\s\S]*?)〔([^〔〕<>]{1,24})〕\s*<\/h\1>/g, (_, lv, title, tag) =>
+        `<h${lv} class="pd-md-h pd-next-way"><span>${title.trim()}</span><span class="pd-next-tag ${/仍在/.test(tag) ? 'stay' : 'go'}">${tag.trim()}</span></h${lv}>`);
 }
 
 export function createNextApp() {
@@ -64,10 +123,35 @@ export function createNextApp() {
         </div>`;
     }
 
+    /** 结果区上方的航线细条：「现在：第 N 段 标题 → 下一段：标题」，点了进航线 app。没有「现在」就不显示。 */
+    function stripHtml(api) {
+        const route = api.store.data?.route;
+        const i = indexOfStage(route, route?.current);
+        if (i < 0) return '';
+        const cur = route.stages[i], nxt = route.stages[i + 1];
+        return `<button type="button" class="pd-next-strip" data-action="open-app" data-app="route" aria-label="${T.next.stripLabel}">
+            ${ICON_COMPASS}<span class="pd-next-strip-text">${escapeHtml(T.next.strip(i + 1, cur.title, nxt?.title || ''))}</span>${ICON_CHEVRON}</button>`;
+    }
+
+    /** 这一批的正文。带航线出的一批：「航线：」那行画成小卡（可以「先逛着」折起），标题末的〔……〕画成小标签，「所在段」行不显示。 */
+    function roundBodyHtml(r) {
+        if (!r.routed) return `<div class="pd-next-body pd-md">${renderMarkdown(r.text, { prefix: 'next', ref: r.id })}</div>`;
+        const { routeLine, body } = splitRouteReply(r.text);
+        let h = '';
+        if (routeLine) {
+            const side = /支线/.test(routeLine) ? 'side' : 'main';
+            h += r.routeFold
+                ? `<button type="button" class="pd-next-routeline folded" data-action="next:unhold" data-id="${escapeHtml(r.id)}">${escapeHtml(routeLine.replace(/\*\*/g, ''))}</button>`
+                : `<div class="pd-next-routeline ${side}"><div class="pd-next-routeline-text">${renderInline(routeLine)}</div>
+                    <button type="button" class="pd-next-hold" data-action="next:hold" data-id="${escapeHtml(r.id)}">${T.next.hold}</button></div>`;
+        }
+        return h + `<div class="pd-next-body pd-md">${tagHeadings(renderMarkdown(body, { prefix: 'next', ref: r.id }))}</div>`;
+    }
+
     function resultHtml(api) {
         const list = rounds(api);
         const p = pendFor(api), e = errFor(api);
-        let h = '';
+        let h = routeBannerHtml(api) + stripHtml(api);
         if (e) {
             h += `<div class="pd-error" role="alert">
                 <div class="pd-error-head">${ICON_ALERT}<b>${T.next.failed}</b></div>
@@ -84,30 +168,47 @@ export function createNextApp() {
         const when = [Number.isFinite(r.floor) && r.floor != null ? T.next.floorAt(r.floor) : '', shortDateTime(r.createdAt)].filter(Boolean).join(` ${T.theater.mid} `);
         h += pagerHtml(list.length, idx);
         h += `<div class="pd-next-meta"><span class="pd-next-dir">${T.next.hintLabel}${escapeHtml(r.hint || T.next.noHint)}</span><span class="pd-next-when">${escapeHtml(when)}</span></div>`;
-        h += `<div class="pd-next-body pd-md">${renderMarkdown(r.text, { prefix: 'next', ref: r.id })}</div>`;
+        h += roundBodyHtml(r);
         return h;
     }
 
-    const askLabel = api => (rounds(api).length ? T.next.again : T.next.ask);
+    /** 已有批次时：输入框里有方向叫「按这个方向出一批」，没有叫「换一批」；还没有批次时叫「给我几条」。 */
+    const askLabel = (api, value) => {
+        if (!rounds(api).length) return T.next.ask;
+        const v = value ?? api.shadow?.querySelector('.pd-next-input')?.value ?? hintDraft(api);
+        return String(v).trim() ? T.next.againHint : T.next.again;
+    };
 
     // ── 生成 ──
 
     async function generate(api, hint) {
         const chatId = api.store.chatId;
         const floor = currentFloor(api.ctx);
+        const sig = floorSig(api.ctx, floor);
+        const brief = routeBrief(api.store.data?.route, api.store.data?.notes);
         const mine = { chatId };
         pending = mine;
         lastError = null;
         const run = api.generator.runQuiet({
             appId: 'next',
-            instruction: buildInstruction({ hint }),
+            instruction: buildInstruction({ hint, brief }),
             onDone: text => {
                 const now = Date.now();
                 const round = { id: api.store.id(), hint, text, floor, createdAt: now, updatedAt: now };
+                if (brief) round.routed = true;
                 const ok = api.store.mutate(d => {
                     d.next.rounds.unshift(round);
                     // 只留 5 批：挤掉最旧的，并记墓碑，别的设备上的旧副本不会把它带回来
                     while (d.next.rounds.length > MAX_NEXT_ROUNDS) api.store.tombstone(d.next.rounds.pop().id);
+                    // 「所在段：N」：按发出时的航线判断；这期间作者自己挪过「现在」就不问
+                    if (brief && d.route.current === brief.current) {
+                        const n = parseStageLine(text);
+                        const to = n != null ? brief.ids[n - 1] : null;
+                        if (to && indexOfStage(d.route, to) >= 0
+                            && shouldAsk({ n, count: brief.ids.length, curNo: brief.curNo, floor, askNo: d.route.askNo })) {
+                            d.route.ask = { to, floor, sig: sig || '', at: now };
+                        }
+                    }
                 });
                 if (!ok) throw new Error(T.next.notReady);
                 viewIndex = 0; scrollTop = true; // 新的一批出来后自动显示最新的
@@ -137,6 +238,22 @@ export function createNextApp() {
             if (busy(api)) { api.toast(T.next.busy); return; }
             generate(api, e.hint);
         },
+        /** 「先逛着」：这一批的「航线：」小卡折成一行小字（存在这一批上）。 */
+        hold(el, api) {
+            api.store.mutate(d => {
+                const r = d.next.rounds.find(x => x.id === el.dataset.id);
+                if (r) { r.routeFold = true; r.updatedAt = Date.now(); }
+            });
+            api.render();
+        },
+        /** 点折起来的那一行：恢复成小卡。 */
+        unhold(el, api) {
+            api.store.mutate(d => {
+                const r = d.next.rounds.find(x => x.id === el.dataset.id);
+                if (r) { delete r.routeFold; r.updatedAt = Date.now(); }
+            });
+            api.render();
+        },
         prev(el, api) { viewIndex = Math.min(viewIndex + 1, rounds(api).length - 1); scrollTop = true; api.render(); },
         next(el, api) { viewIndex = Math.max(viewIndex - 1, 0); scrollTop = true; api.render(); },
         ...makeCodeActions({ source: 'next', findText: (api, id) => findRound(api, id)?.text }),
@@ -159,7 +276,7 @@ export function createNextApp() {
                     return `<div class="pd-header"><button class="pd-icon-btn" data-action="back" title="${T.back}">${ICON_BACK}</button><div class="pd-header-title">${T.next.title}</div></div>
                     <div class="pd-next-ask">
                         <textarea class="pd-next-input" rows="1" data-oninput="next:input" data-onkey="next:key" aria-label="${escapeHtml(T.next.placeholder)}" placeholder="${escapeHtml(T.next.placeholder)}">${escapeHtml(hintDraft(api))}</textarea>
-                        <button type="button" class="pd-btn pd-next-go" data-action="next:ask" ${busy(api) ? 'disabled' : ''}>${askLabel(api)}</button>
+                        <button type="button" class="pd-btn pd-next-go" data-action="next:ask" ${busy(api) ? 'disabled' : ''}>${askLabel(api, hintDraft(api))}</button>
                     </div>
                     <div class="pd-scroll pd-next-result">${resultHtml(api)}</div>`;
                 },
@@ -172,7 +289,7 @@ export function createNextApp() {
                     box.scrollTop = scrollTop ? 0 : keep;
                     scrollTop = false;
                     const go = el.querySelector('.pd-next-go');
-                    if (go) { go.disabled = busy(api); go.textContent = askLabel(api); }
+                    if (go) { go.disabled = busy(api); go.textContent = askLabel(api, el.querySelector('.pd-next-input')?.value); }
                     return true;
                 },
             },
@@ -181,6 +298,8 @@ export function createNextApp() {
         inputs: {
             input(el, api) {
                 autosize(el);
+                const go = api.shadow.querySelector('.pd-next-go');
+                if (go) go.textContent = askLabel(api, el.value);
                 // 方向只存本机、不触发服务端保存；收起/切聊天/页面隐藏时的落盘会一并带上
                 api.store.mutate(d => { d.drafts.next = el.value; }, { server: false });
             },

@@ -45,6 +45,9 @@ try {
         const why = BAD.test(body) ? '内容里有闸词' : (j.chat_completion_source !== 'custom' || j.custom_url !== ${JSON.stringify(LINE)}) ? '线路不是指定的那一条：' + j.chat_completion_source + ' ' + j.custom_url : '';
         if (why) { window.__blocked.push(why); throw new Error('出口检查没过，没有发送：' + why); }
         window.__sent.push(j);
+        const res = await real(input, init);
+        try { window.__recv = window.__recv || []; window.__recv.push(await res.clone().text()); } catch {}
+        return res;
       }
       return real(input, init);
     };
@@ -54,13 +57,13 @@ try {
   if (out.presetPick !== 'ok') throw new Error(out.presetPick);
   await sleep(2500);
   await c.eval(`(()=>{const set=(id,v)=>{const e=document.getElementById(id); e.value=v; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true}));};
-    set('chat_completion_source','custom'); set('custom_api_url_text',${JSON.stringify(LINE)}); set('custom_model_id',${JSON.stringify(LOCAL.model)});
+    const u=document.getElementById('oai_max_context_unlocked'); if(u && !u.checked){ u.checked=true; u.dispatchEvent(new Event('change',{bubbles:true})); } set('openai_max_context','1000000'); set('openai_max_tokens','65500'); set('chat_completion_source','custom'); set('custom_api_url_text',${JSON.stringify(LINE)}); set('custom_model_id',${JSON.stringify(LOCAL.model)});
     const st=document.getElementById('stream_toggle'); if(st && st.checked){ st.checked=false; st.dispatchEvent(new Event('input',{bubbles:true})); st.dispatchEvent(new Event('change',{bubbles:true})); }
   })()`);
   await sleep(800);
   await c.eval(`document.getElementById('api_button_openai').click()`);
   for (let i = 0; i < 30; i++) { await sleep(1000); if (await c.eval(`SillyTavern.getContext().onlineStatus !== 'no_connection'`)) break; }
-  out.env = await c.eval(`(()=>{const ctx=SillyTavern.getContext(); const o=ctx.chatCompletionSettings; return {user:ctx.name1, mainApi:ctx.mainApi, online:ctx.onlineStatus, source:o.chat_completion_source, url:o.custom_url, model:o.custom_model, preset:o.preset_settings_openai, stream:o.stream_openai, ext:[...document.querySelectorAll('#pd-toggle-btn')].length};})()`);
+  out.env = await c.eval(`(()=>{const ctx=SillyTavern.getContext(); const o=ctx.chatCompletionSettings; return {user:ctx.name1, mainApi:ctx.mainApi, online:ctx.onlineStatus, source:o.chat_completion_source, url:o.custom_url, model:o.custom_model, preset:o.preset_settings_openai, stream:o.stream_openai, ctxMax:o.openai_max_context, outMax:o.openai_max_tokens, ext:[...document.querySelectorAll('#pd-toggle-btn')].length};})()`);
   if (out.env.source !== 'custom' || out.env.url !== LINE || out.env.online === 'no_connection') throw new Error('线路没摆对，停止：' + JSON.stringify(out.env));
   await c.eval(`(async()=>{const ctx=SillyTavern.getContext(); const i=ctx.characters.findIndex(x=>x.name==='沈砚'); if(i<0) throw new Error('找不到测试卡'); await ctx.selectCharacterById(i);})()`);
   await sleep(4000);
@@ -94,6 +97,19 @@ try {
     await c.eval(`${sh}.querySelector('button.pd-th-card')?.click()`); await sleep(700);
     await c.shot(`${outDir}/${tag}-theater-read.png`);
   }
+  if (only.includes('route')) {
+    // 排航线：出草稿 → 钉住 → 拍航线页。存下草稿解析出的段数和标题
+    await openApp('route');
+    await c.eval(`${sh}.querySelector('[data-action="route:plan"]').click()`);
+    await sleep(500);
+    const sec = await waitGone('.pd-route-thinking');
+    const draft = await c.eval(`[...${sh}.querySelectorAll('.pd-route-list [data-stage], .pd-route-list li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim().slice(0,60))`);
+    await c.shot(`${outDir}/${tag}-route-draft.png`);
+    await c.eval(`${sh}.querySelector('[data-action="route:pin"]')?.click()`); await sleep(900);
+    await c.eval(`${sh}.querySelector('[data-action="close-dialog"], .pd-confirm [data-action$="pin"]')?.click()`); await sleep(500);
+    out.runs.route = { sec, err: await c.eval(errText), draft, stages: await c.eval(`(()=>{const ctx=SillyTavern.getContext(); return null;})()`) };
+    await c.shot(`${outDir}/${tag}-route.png`);
+  }
   for (const [key, hint] of [['next', ''], ['nexthint', '想把后门那把锁的事往前推一步']]) {
     if (!only.includes(key)) continue;
     await openApp('next');
@@ -111,6 +127,7 @@ try {
   const sent = await c.eval('JSON.stringify(window.__sent)');
   fs.writeFileSync(`${outDir}/${tag}-sent.json`, sent);
   out.sentCount = JSON.parse(sent).length;
+  fs.writeFileSync(`${outDir}/${tag}-recv.json`, await c.eval('JSON.stringify(window.__recv||[])'));
   // 存下来的数据（回复原文）直接从沙盒的数据目录拷一份
   const dir = `${ROOT}/test/tavern-sandbox/data/default-user/user/files`;
   const f = fs.readdirSync(dir).filter(n => /^sextant-.*\.json$/.test(n)).map(n => `${dir}/${n}`).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];

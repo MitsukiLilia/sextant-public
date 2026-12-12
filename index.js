@@ -17,7 +17,7 @@ import { createShell } from './ui/shell.js';
 import { ICON_FAB } from './ui/icons.js';
 import { T } from './ui/strings.js';
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 // 自报家门：排查「更新了却在跑旧码」时，让实际加载的这份代码自己在控制台亮明版本。
 console.info(`[Sextant] v${VERSION} 已加载`);
 
