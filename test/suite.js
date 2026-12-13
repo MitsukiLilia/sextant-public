@@ -1727,6 +1727,24 @@ T('H-16', '航线空状态：「和顾问排一条航线」下面有描边的「
     ok($$('.pd-stage').length === 1 && text($$('.pd-route-foot .pd-btn')[0]) === '和顾问重排', '回到航线，显示这一段');
 });
 
+T('H-17', '下一步：同一楼反复换一批都留着；换了楼再出一批，别的楼的旧批次清掉并记墓碑', async () => {
+    await setup();
+    let n = 0;
+    const F = '```';
+    mock.gen.reply = () => { n++; return `### 第${n}批的走法\n**时间跨度**：当天夜里\n\n${F}\n第${n}批的引导\n${F}`; };
+    mock.chat.floors = 10;
+    await nextAsk('');
+    await nextAskAgain();
+    const old = doc().next.rounds.map(r => r.id);
+    ok(old.length === 2 && text($('.pd-next-pos')) === '2 / 2', '第 10 楼换了两批，都留着');
+    mock.chat.floors = 12; // 作者采用了一条、故事往下走了两楼
+    await nextAskAgain();
+    ok(doc().next.rounds.length === 1 && doc().next.rounds[0].floor === 11 && text($('.pd-next-pos')) === '1 / 1', '到第 12 楼再出一批：只剩这一批');
+    ok(old.every(id => H().store.data.tomb[id]), '清掉的旧批次记了墓碑');
+    await nextAskAgain();
+    ok(doc().next.rounds.length === 2, '第 12 楼再换一批：两批都在');
+});
+
 // ── 运行 ──
 export async function runSuite(only) {
     const results = [];

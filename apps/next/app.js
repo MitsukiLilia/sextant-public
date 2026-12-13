@@ -1,5 +1,5 @@
 // 下一步 app：作者暂时离开故事，请写手结合伏笔和主线给几条走法，并写明时间跨度。
-// 每次要一批（一批四条），最多留 5 批，可以前后翻。生成只走 core/generate.js 的 runQuiet；
+// 每次要一批（一批四条），同一楼最多留 5 批，可以前后翻；换了楼再出一批时，之前别的楼的批次清掉。生成只走 core/generate.js 的 runQuiet；
 // 发给模型的只有下面这段指令（不带聊天 app 的讨论记录，不带上一批的结果）。
 // 有航线、而且标了「现在」时，指令里多一段「航线」（当前段＋下一段＋钉在这两段上的便签），见 ROUTE_SEGMENT。
 import { escapeHtml } from '../../core/escape.js';
@@ -197,6 +197,11 @@ export function createNextApp() {
                 const round = { id: api.store.id(), hint, text, floor, createdAt: now, updatedAt: now };
                 if (brief) round.routed = true;
                 const ok = api.store.mutate(d => {
+                    // 换了楼再出一批时，别的楼出的旧批次都清掉（作者定：同一楼反复换才值得翻回去看）；同样记墓碑
+                    d.next.rounds = d.next.rounds.filter(r => {
+                        if (r.floor === floor && floor != null) return true;
+                        api.store.tombstone(r.id); return false;
+                    });
                     d.next.rounds.unshift(round);
                     // 只留 5 批：挤掉最旧的，并记墓碑，别的设备上的旧副本不会把它带回来
                     while (d.next.rounds.length > MAX_NEXT_ROUNDS) api.store.tombstone(d.next.rounds.pop().id);
